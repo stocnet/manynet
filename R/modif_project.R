@@ -328,7 +328,6 @@ to_mode1.matrix <- function(.data, similarity = c("count", "jaccard", "rand", "p
   .project(.data, match.arg(similarity))
 }
 
-#' @export
 # `igraph::bipartite_projection()` is faster, but it counts the shared nodes
 # and so ignores the weights of ties and repeated ties, which "count" adds as
 # the products of their weights. It is used only where these are the same.
