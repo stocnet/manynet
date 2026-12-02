@@ -146,6 +146,14 @@ to_layer.tbl_graph <- function(.data, layer, tie){
   }
   out <- delete_ties(.data, which(!types %in% layer))
   out <- delete_tie_attribute(out, layer_attr)
+  # A tie missing from, or fixed in, another layer says nothing about this one
+  miss <- igraph::graph_attr(out, "missings")
+  if(is.data.frame(miss) && "layer" %in% names(miss)){
+    miss <- miss[is.na(miss$layer) | miss$layer == layer, , drop = FALSE]
+    miss$layer <- NULL
+    out <- if(nrow(miss)) igraph::set_graph_attr(out, "missings", miss) else
+      igraph::delete_graph_attr(out, "missings")
+  }
   if(is_signed(out) && "sign" %in% net_tie_attributes(out) &&
      (all(tie_signs(out)==1) || all(is.na(tie_signs(out)))))
     out <- delete_tie_attribute(out, "sign")

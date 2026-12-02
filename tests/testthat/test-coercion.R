@@ -450,6 +450,44 @@ test_that("as_siena renders the classmates' missing nominations as missing", {
   expect_false(is.null(d$compositionChange))
 })
 
+test_that("as_siena writes undirected layers as symmetric matrices", {
+  skip_if_not_installed("RSiena")
+  waves <- array(0, c(4, 4, 2))
+  waves[1, 2, 1] <- waves[2, 1, 1] <- 1
+  waves[1, 2, 2] <- waves[2, 1, 2] <- waves[3, 4, 2] <- waves[4, 3, 2] <- 1
+  distance <- matrix(c(0, 2, 3, 4, 2, 0, 5, 6, 3, 5, 0, 7, 4, 6, 7, 0), 4)
+  d <- as_stocnet(waves, over = "time") |>
+    join_ties(distance, "distance") |>
+    as_siena(focal = "ties")
+  expect_equal(unname(as.vector(d$depvars$ties[, , 1:2])), as.vector(waves))
+  expect_equal(unname(as.vector(d$dycCovars$distance)), as.vector(distance))
+})
+
+test_that("as_stocnet holds each undirected SIENA tie once", {
+  skip_if_not_installed("RSiena")
+  waves <- array(0, c(4, 4, 2))
+  waves[1, 2, ] <- waves[2, 1, ] <- 1
+  waves[3, 4, 2] <- waves[4, 3, 2] <- 1
+  waves[1, 3, 2] <- waves[3, 1, 2] <- 10
+  distance <- matrix(c(0, 2, 3, 4, 2, 0, 5, 6, 3, 5, 0, 7, 4, 6, 7, 0), 4)
+  sd <- RSiena::sienaDataCreate(net = RSiena::sienaDependent(waves),
+                                distance = RSiena::coDyadCovar(distance))
+  sn <- as_stocnet(sd)
+  expect_equal(sum(sn$ties$layer == "net"), 3)
+  expect_equal(sum(sn$ties$layer == "distance"), 6)
+  expect_equal(sum(sn$missings$fixed), 1)
+  expect_false(any(layer_is_directed(sn)))
+  # and as_siena() writes them back in both cells
+  back <- as_siena(sn, focal = "net")
+  expect_equal(unname(as.vector(back$depvars$net[, , 1:2])), as.vector(waves))
+  expect_equal(unname(as.vector(back$dycCovars$distance)),
+               unname(as.vector(sd$dycCovars$distance)))
+  # a layer keeps only its own missing and fixed ties
+  expect_equal(unname(as_matrix(to_layer(sn, "distance"))), distance)
+  expect_null(to_layer(sn, "distance")$missings)
+  expect_equal(nrow(to_layer(sn, "net")$missings), 1)
+})
+
 test_that("as_siena takes the dependent variables from focal = or info$focal", {
   skip_if_not_installed("RSiena")
   # by default, info$focal gives friends, delinquency, and alcohol

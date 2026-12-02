@@ -798,6 +798,15 @@ as_siena.stocnet <- function(.data, twomode = FALSE, focal = NULL, ...) {
       sub <- if (has_layer) x$ties[as.character(x$ties$layer) == L, , drop = FALSE] else x$ties
       meta <- svars[[L]]
       ns <- ns_of(L, set_names[1])
+      # A stocnet holds an undirected tie once, but SIENA reads an undirected
+      # network or covariate from a symmetric matrix, so each tie fills both
+      # of the cells of its dyad.
+      if (length(unique(ns)) == 1 && !twomode && nrow(sub) &&
+          !layer_is_directed(.data, if (has_layer) L else NULL)) {
+        back <- sub[sub$from != sub$to, , drop = FALSE]
+        back[c("from", "to")] <- back[c("to", "from")]
+        sub <- dplyr::bind_rows(sub, back)
+      }
       off_from <- unname(offsets[ns[1]]); off_to <- unname(offsets[ns[length(ns)]])
       sz_from <- unname(sizes[ns[1]]);   sz_to <- unname(sizes[ns[length(ns)]])
       if (L %in% focal) { # dependent network
@@ -1248,6 +1257,20 @@ as_stocnet.sienadata <- function(.data, twomode = FALSE, ...) {
     siena_meta$ccOption <- attr(sd$compositionChange, "ccOption")
     siena_meta$compositionNodeSet <- ns
   }
+  # Undirected layers ----
+  # SIENA holds an undirected network or covariate as a symmetric matrix, with
+  # each tie in both of its cells, but a stocnet holds each such tie once.
+  dyadic <- c(sd$dycCovars, sd$dyvCovars)
+  for (nm in names(dyadic)) {
+    if (length(unique(attr(dyadic[[nm]], "nodeSet"))) == 1)
+      directed[nm] <- !.siena_symmetric(dyadic[[nm]])
+  }
+  once <- function(tab) if (is.null(tab)) NULL else
+    tab[tab$from <= tab$to, , drop = FALSE]
+  for (nm in intersect(names(directed)[!directed], names(ties))) {
+    ties[[nm]] <- once(ties[[nm]])
+    if (!is.null(zeros[[nm]])) zeros[[nm]] <- once(zeros[[nm]])
+  }
   # Assemble info ----
   info <- list(modes = set_names)
   tie_layers <- names(ties)
@@ -1278,6 +1301,20 @@ as_stocnet.sienadata <- function(.data, twomode = FALSE, ...) {
 .siena_mode_rows <- function(nodes, mode, set_names) {
   if ("mode" %in% names(nodes)) which(as.character(nodes[["mode"]]) == mode) else
     seq_len(nrow(nodes))
+}
+
+# Whether a dyadic siena covariate holds the same value in both cells of every
+# dyad, at every wave. A sparse covariate is a list of matrices, which is read
+# as directed, as it was before.
+.siena_symmetric <- function(x) {
+  if (is.list(x)) return(FALSE)
+  arr <- unclass(x)
+  slices <- if (length(dim(arr)) == 3) lapply(seq_len(dim(arr)[3]),
+                                              function(w) arr[, , w]) else list(arr)
+  all(vapply(slices, function(s) {
+    s <- unname(as.matrix(s))
+    nrow(s) == ncol(s) && isTRUE(all.equal(s, t(s)))
+  }, logical(1)))
 }
 
 # Drop NULL and empty elements from a metadata list.

@@ -1,9 +1,21 @@
 # manynet 2.5.1
 
+## Coercion
+
+- Fixed `as_siena()` writing an undirected layer as an upper triangle
+- Fixed `as_stocnet.sienadata()` holding each undirected tie twice
+  - A symmetric dyadic covariate is now read as an undirected layer
+
 ## Manipulating
 
 - Improved `join_ties.stocnet()` to add the ties of a relation as a new layer
   - Values and waves are kept, and unlabelled nodes are matched by position
+
+## Modifying
+
+- Improved `to_layer()` for multiplex networks with missing ties or waves
+  - Fixed keeping the missing and fixed ties of the other layers
+  - Fixed failing for a constant layer of a longitudinal network
 
 # manynet 2.5.0
 
