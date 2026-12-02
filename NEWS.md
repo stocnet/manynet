@@ -1,3 +1,10 @@
+# manynet 2.5.1
+
+## Manipulating
+
+- Improved `join_ties.stocnet()` to add the ties of a relation as a new layer
+  - Values and waves are kept, and unlabelled nodes are matched by position
+
 # manynet 2.5.0
 
 ## Making
