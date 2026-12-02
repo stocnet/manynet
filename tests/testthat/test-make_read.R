@@ -9,8 +9,8 @@ formats <- formats[!grepl("^graph$", formats)]
 
 for(fm in formats) {
   test_that(paste("read and write", fm, "are compatible"), {
-    skip_if(grepl("nodelist|pajek|gdf|dynetml|geojson|hif", fm),
-            message = "nodelist and pajek read/write not tested yet; gdf and dynetml require node ids, so unlabelled networks gain names on round-trip; geojson requires node positions; hif reads each tie back as a hyperedge (see test-hypergraph.R)")
+    skip_if(grepl("nodelist|gdf|dynetml|geojson|hif", fm),
+            message = "nodelist read/write not tested yet; gdf and dynetml require node ids, so unlabelled networks gain names on round-trip; geojson requires node positions; hif reads each tie back as a hyperedge (see test-hypergraph.R)")
     skip_if_not_installed("readxl")
     file <-  tempfile() # Create file
     write_funs[[paste0("write_", fm)]](create_ring(5), filename = file)
@@ -20,13 +20,13 @@ for(fm in formats) {
   })
 }
 
-test_that("graphml and gml files keep what a network records", {
+test_that("graphml, gml, and pajek files keep what a network records", {
   skip_if_not_installed("xml2")
   sig <- function(x) c(net_nodes(x), net_ties(x), is_twomode(x),
                        is_directed(x), is_weighted(x), is_signed(x),
                        is_multiplex(x), is_labelled(x))
   for (x in list(ison_southern_women, irps_wwi, ison_lawfirm, ison_algebra)) {
-    for (fm in c("graphml", "gml")) {
+    for (fm in c("graphml", "gml", "pajek")) {
       file <- tempfile()
       on.exit(unlink(list.files(dirname(file), basename(file),
                                 full.names = TRUE)), add = TRUE)
@@ -51,6 +51,23 @@ test_that("graphml and gml files keep what a network records", {
   # Neither format holds a table, which the user is told.
   expect_warning(write_gml(ison_classmates, filename = tempfile()),
                  "holds no tables")
+})
+
+test_that("read_pajek reads an unlabelled file and names its relations", {
+  file <- tempfile(fileext = ".net")
+  on.exit(unlink(file))
+  writeLines(c("*Vertices 4", "*Arcs :1 \"advice\"", "1 2", "2 3",
+               "*Edges :2 \"friends\"", "1 3", "3 4 2"), file)
+  net <- read_pajek(file)
+  expect_false(is_labelled(net))
+  expect_equal(as.numeric(net_nodes(net)), 4)
+  expect_equal(sort(unique(net$ties$layer)), c("advice", "friends"))
+  expect_equal(net$info$directed, c(advice = TRUE, friends = FALSE))
+  # write_pajek() names a file '.net', and read_pajek() finds it without one
+  base <- tempfile()
+  write_pajek(ison_adolescents, filename = base)
+  expect_true(file.exists(paste0(base, ".net")))
+  expect_identical(node_names(read_pajek(base)), node_names(ison_adolescents))
 })
 
 test_that("read_graphml reads all graphs and all key scopes", {

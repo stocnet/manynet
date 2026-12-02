@@ -233,7 +233,16 @@ read_pajek <- function(file = file.choose(),
                        ties = NULL,
                        ...) {
   if(missing(file)) cli::cli_alert_success("Executing: read_pajek('{file}')")
-  if(!grepl("\\.paj$", file)) file <- paste0(file, ".paj")
+  # Pajek names a network file '.net' and a project of several '.paj',
+  # so a path without either is tried with each.
+  if(!file.exists(file) && !grepl("\\.(net|paj)$", file, ignore.case = TRUE))
+    for(ext in c(".net", ".paj"))
+      if(file.exists(paste0(file, ext))) { file <- paste0(file, ext); break }
+  # A file that holds one network as lists of vertices, arcs, and edges, as
+  # `write_pajek()` writes, is read here. `network::read.paj()` takes the
+  # vertex names of a file without labels from its ties, which repeat.
+  lines <- readLines(file, warn = FALSE)
+  if(.pajek_is_simple(lines)) return(.pajek_read_simple(lines))
   paj <- network::read.paj(file, ...)
   if(!is.network(paj)){
     if(is.null(ties)) 
@@ -1298,12 +1307,23 @@ write_pajek <- function(.data,
     filename <- paste0(getwd(), "/", object_name, ".net")
     snet_success("Writing to {.file {filename}}")
   }
-  if(!grepl("\\.paj$", filename)) filename <- paste0(filename, ".paj")
-  igraph::write_graph(as_igraph(.data),
-                      file = filename,
-                      format = "pajek",
-                      ...
-  )
+  if(!grepl("\\.(net|paj)$", filename, ignore.case = TRUE))
+    filename <- paste0(filename, ".net")
+  # igraph's writer puts every tie in one section, so a network of several
+  # layers is written here, with a section of its own for each layer.
+  if(is_multiplex(.data)) {
+    .pajek_write_layers(.data, filename)
+  } else {
+    g <- as_igraph(.data)
+    # igraph's Pajek writer labels the vertices from an 'id' attribute.
+    if(is_labelled(g)) igraph::V(g)$id <- igraph::V(g)$name
+    igraph::write_graph(g,
+                        file = filename,
+                        format = "pajek",
+                        ...
+    )
+  }
+  invisible(filename)
 }
 
 #' @rdname make_write
@@ -2292,4 +2312,118 @@ write_hif <- function(.data,
     Encoding(out) <- "UTF-8"
     out
   }, "", USE.NAMES = FALSE)
+}
+
+# Pajek ####
+
+# Whether a Pajek file holds one network as lists, with no matrices,
+# partitions, or vectors, which `.pajek_read_simple()` reads.
+.pajek_is_simple <- function(lines) {
+  stars <- tolower(sub("^\\s*\\*(\\S+).*$", "\\1",
+                       grep("^\\s*\\*", lines, value = TRUE)))
+  all(stars %in% c("network", "vertices", "arcs", "edges")) &&
+    sum(stars == "vertices") == 1 && sum(stars == "network") <= 1
+}
+
+.pajek_read_simple <- function(lines) {
+  lines <- trimws(lines)
+  lines <- lines[nzchar(lines) & !startsWith(lines, "%")]
+  star <- startsWith(lines, "*")
+  section <- cumsum(star)
+  heads <- tolower(sub("^\\*(\\S+).*$", "\\1", lines))
+  rest <- function(i) trimws(sub("^\\*\\S+", "", lines[i]))
+  # The vertices: their number, the number in the first mode where there are
+  # two, and a label for each vertex where the file gives one.
+  vl <- which(star & heads == "vertices")
+  dims <- suppressWarnings(as.integer(strsplit(rest(vl), "\\s+")[[1]]))
+  n <- dims[1]
+  n1 <- if (length(dims) > 1 && !is.na(dims[2])) dims[2] else NA
+  labels <- rep(NA_character_, n)
+  for (r in lines[section == section[vl] & !star]) {
+    tok <- scan(text = r, what = "character", quiet = TRUE)
+    if (length(tok) > 1) labels[as.integer(tok[1])] <- tok[2]
+  }
+  # The ties, in sections of arcs (directed) or edges (undirected).
+  # A section headed, say, `*Arcs :1 "advice"` holds one relation.
+  ties <- lapply(which(star & heads %in% c("arcs", "edges")), function(s) {
+    rows <- lines[section == section[s] & !star]
+    if (!length(rows)) return(NULL)
+    tok <- lapply(rows, function(r) scan(text = r, what = "character",
+                                          quiet = TRUE))
+    rel <- regmatches(rest(s), regexec('"([^"]*)"', rest(s)))[[1]]
+    data.frame(from = as.integer(vapply(tok, `[`, "", 1)),
+               to = as.integer(vapply(tok, `[`, "", 2)),
+               weight = suppressWarnings(as.numeric(
+                 vapply(tok, function(x) if (length(x) > 2) x[3] else "1", ""))),
+               layer = if (length(rel) > 1) rel[2] else NA_character_,
+               arc = heads[s] == "arcs")
+  })
+  ties <- do.call(rbind, ties)
+  if (is.null(ties))
+    ties <- data.frame(from = integer(0), to = integer(0), weight = numeric(0),
+                       layer = character(0), arc = logical(0))
+  directed <- any(ties$arc)
+  # Where the relations are named, the direction of each is recorded,
+  # as a 'stocnet' records the direction of each layer.
+  layer_dir <- if (any(!is.na(ties$layer)))
+    tapply(ties$arc, ties$layer, any)[unique(stats::na.omit(ties$layer))] else NULL
+  # In a network with both, an edge is an arc each way.
+  if (directed && any(!ties$arc)) {
+    back <- ties[!ties$arc, ]
+    back[c("from", "to")] <- back[c("to", "from")]
+    ties <- rbind(ties, back)
+  }
+  ties$arc <- NULL
+  if (all(is.na(ties$weight) | ties$weight == 1)) ties$weight <- NULL
+  if (all(is.na(ties$layer))) ties$layer <- NULL
+  vertices <- data.frame(name = as.character(seq_len(n)))
+  if (!is.na(n1)) vertices$type <- seq_len(n) > n1
+  ties$from <- as.character(ties$from)
+  ties$to <- as.character(ties$to)
+  g <- igraph::graph_from_data_frame(ties, directed = directed,
+                                     vertices = vertices)
+  if (any(!is.na(labels))) {
+    labels[is.na(labels)] <- as.character(which(is.na(labels)))
+    igraph::V(g)$name <- labels
+  } else g <- igraph::delete_vertex_attr(g, "name")
+  if (!is.null(layer_dir))
+    g <- igraph::set_graph_attr(g, "directed",
+                                stats::setNames(as.logical(layer_dir),
+                                                names(layer_dir)))
+  as_stocnet(g)
+}
+
+# Writes each layer of a network as a relation of its own, in a section
+# headed `*Arcs :k "layer"` where the layer is directed or `*Edges` where not.
+.pajek_write_layers <- function(.data, filename) {
+  x <- as_stocnet(.data)
+  n <- net_nodes(x)
+  head <- paste("*Vertices", n)
+  if (is_twomode(x)) {
+    second <- as.logical(node_is_mode(x))
+    # Pajek counts the first mode first, so the nodes are put in that order.
+    if (is.unsorted(second)) {
+      x <- arrange_nodes(x, !!second)
+      second <- sort(second)
+    }
+    head <- paste(head, sum(!second))
+  }
+  vlines <- if (is_labelled(x))
+    sprintf('%d "%s"', seq_len(n), gsub('"', "'", node_names(x))) else
+      character(0)
+  ties <- x$ties
+  layers <- unique(ties$layer)
+  directed <- x$info$directed
+  out <- c(head, vlines)
+  for (k in seq_along(layers)) {
+    lt <- ties[ties$layer == layers[k], ]
+    dir <- if (!is.null(names(directed)) && layers[k] %in% names(directed))
+      directed[[layers[k]]] else isTRUE(directed[1])
+    w <- if ("weight" %in% names(lt)) paste0(" ", lt$weight) else ""
+    out <- c(out, sprintf('*%s :%d "%s"', if (dir) "Arcs" else "Edges", k,
+                          layers[k]),
+             paste0(lt$from, " ", lt$to, w))
+  }
+  writeLines(out, filename)
+  filename
 }

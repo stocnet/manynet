@@ -11,6 +11,11 @@
   - Values such as the names of the modes are now encoded, and decoded on reading
   - The direction of each layer, and which attributes are logical, now survive
   - A table that the formats cannot hold, such as the changes, now warns
+- Improved `write_pajek()` so that `read_pajek()` reads a network back
+  - Fixed writing no vertex labels
+  - Fixed naming its files '.net.paj' rather than '.net'
+  - Added a section for each layer of a multiplex network, with its direction
+- Fixed `read_pajek()` failing on a file without vertex labels
 
 ## Coercion
 
