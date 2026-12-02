@@ -3,6 +3,8 @@
 ## Package
 
 - Added `{netdiffuseR}` to `Enhances` for `as_netdiffuser()`
+- Fixed the release workflow to tag the Version in `DESCRIPTION`, not a patch
+- Updated CONTRIBUTING so that a function leads one NEWS bullet per version
 
 ## Making
 
@@ -24,6 +26,10 @@
   - The `read_*()` functions read it back, dropping what does not fit the network
   - Fixed `read_ucinet()` not reading the title of a header
   - Fixed `read_dynetml()` recording reading as a transformation
+
+## Classes
+
+- Removed the `pillar_shaft()` method for 'mdate', which `{vctrs}` now prints
 
 ## Coercion
 

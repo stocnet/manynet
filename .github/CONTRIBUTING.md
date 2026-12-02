@@ -650,6 +650,13 @@ behaviour, or an example call.
 The more entries a version holds, the more this structure matters,
 so group first and only then write the bullets.
 
+A function leads at most one bullet in a version, across all of its headings.
+Before you add a bullet, search the version's entries for the function's name:
+where the function already leads a bullet, or is named in another lead's
+sub-bullet, merge the changes under one `Improved ...` lead.
+For example, two bullets that each begin "Fixed `to_layer()`" become one
+bullet that begins "Improved `to_layer()`", with two `Fixed ...` sub-bullets.
+
 ## Releasing
 
 ### Branching and CI
