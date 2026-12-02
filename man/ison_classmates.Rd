@@ -10,13 +10,13 @@
 #> friendship arcs and 86 primary arcs over 4 waves
 #> 
 #> -- Nodes
-#> # A tibble: 26 x 7
-#>   label sex      age ethnicity religion delinquency alcohol
-#>   <chr> <chr>  <int> <chr>     <chr>          <int>   <dbl>
-#> 1 a01   female    12 Dutch     none               2      NA
-#> 2 a02   female    12 Dutch     none               1      NA
-#> 3 a03   female    12 non-Dutch other              2      NA
-#> 4 a04   male      12 Dutch     none               2      NA
+#> # A tibble: 26 x 8
+#>   label sex      age ethnicity religion advice delinquency alcohol
+#>   <chr> <chr>  <int> <chr>     <chr>     <int>       <int>   <dbl>
+#> 1 a01   female    12 Dutch     none          5           2      NA
+#> 2 a02   female    12 Dutch     none          7           1      NA
+#> 3 a03   female    12 non-Dutch other         6           2      NA
+#> 4 a04   male      12 Dutch     none          6           2      NA
 #> # i 22 more rows
 #> 
 #> -- Changes
@@ -57,12 +57,14 @@ Two layers of tie are recorded:
 This is a time-invariant baseline relation and recorded at wave 1 only.
 }
 
-Four fixed nodal attributes are included:
+Five fixed nodal attributes are included:
 \itemize{
 \item \emph{sex}: \code{female} or \code{male}
 \item \emph{age}: age at wave 1, in years
 \item \emph{ethnicity}: \code{Dutch} or \code{non-Dutch}
 \item \emph{religion}: religion of the father, one of \code{Christian}, \code{none}, \code{other}
+\item \emph{advice}: the school advice for the level of secondary education,
+from 4 (low) to 8 (high)
 }
 
 Two further attributes change over the waves, and are held as nodal

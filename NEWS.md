@@ -55,6 +55,11 @@
   - Fixed keeping the missing and fixed ties of the other layers
   - Fixed failing for a constant layer of a longitudinal network
 
+## Data
+
+- Added the school advice of each pupil to `ison_classmates` as "advice"
+  - `delete_incomplete(ison_classmates)` now keeps 20 pupils, not 21
+
 # manynet 2.5.0
 
 ## Making

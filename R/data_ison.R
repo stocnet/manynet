@@ -178,12 +178,14 @@
 #'   - _primary_: whether the pupils knew each other from primary school.
 #'   This is a time-invariant baseline relation and recorded at wave 1 only.
 #'
-#'   Four fixed nodal attributes are included:
+#'   Five fixed nodal attributes are included:
 #'
 #'   - _sex_: `female` or `male`
 #'   - _age_: age at wave 1, in years
 #'   - _ethnicity_: `Dutch` or `non-Dutch`
 #'   - _religion_: religion of the father, one of `Christian`, `none`, `other`
+#'   - _advice_: the school advice for the level of secondary education,
+#'   from 4 (low) to 8 (high)
 #'
 #'   Two further attributes change over the waves, and are held as nodal
 #'   changes for waves 2 to 4:

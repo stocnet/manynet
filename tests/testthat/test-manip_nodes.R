@@ -93,9 +93,10 @@ test_that("delete_incomplete leaves complete networks untouched", {
 test_that("delete_incomplete ignores a column that is missing for every node", {
   # 'alcohol' is a placeholder for a variable that ison_classmates records as
   # changes, so it is NA for all 26 nodes. Reading it as missing data would
-  # delete every node.
+  # delete every node. Of the 26 pupils, 6 have a missing value in a
+  # fixed attribute (one of them, a13, only in 'advice'), which leaves 20.
   out <- delete_incomplete(ison_classmates)
-  expect_equal(net_nodes(out), 21)
+  expect_equal(net_nodes(out), 20)
   expect_true("alcohol" %in% net_node_attributes(out))
   expect_equal(net_layers(out), 2)
   expect_no_error(validate_stocnet(out))
