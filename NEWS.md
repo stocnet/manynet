@@ -5,6 +5,9 @@
 - Fixed `as_siena()` writing an undirected layer as an upper triangle
 - Fixed `as_stocnet.sienadata()` holding each undirected tie twice
   - A symmetric dyadic covariate is now read as an undirected layer
+- Fixed coercion from a 'network' object with multiple edges
+  - `as_igraph.network()` failed on signed layers, and collapsed other layers
+  - `as_matrix.network()` and `as_edgelist.network()` now read it as a 'stocnet'
 
 ## Manipulating
 

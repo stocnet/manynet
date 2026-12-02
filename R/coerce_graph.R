@@ -136,6 +136,12 @@ as_igraph.network <- function(.data,
   # A hyperedge has no two ends for an 'igraph' to tie, so a 'network' object
   # that holds hyperedges is read as a 'stocnet' and coerced from there.
   if (network::is.hyper(.data)) return(as_igraph(as_stocnet(.data)))
+  # A 'network' object that allows multiple edges holds each layer, wave, or
+  # sign of a dyad as an edge of its own, as `as_network()` writes them.
+  # A sociomatrix keeps one value per dyad, so it would collapse these edges,
+  # or fail where they cannot be collapsed. They take the richer path instead.
+  if (isTRUE(network::is.multiplex(.data)))
+    return(as_igraph(as_stocnet(.data), twomode = twomode))
   # A 'network' object holds the ties it records as missing among its edges,
   # which a sociomatrix reports as missing cells and igraph refuses to build a
   # graph from. Those take the richer path, where they become a graph

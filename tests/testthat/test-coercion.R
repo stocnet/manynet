@@ -49,6 +49,19 @@ test_that("stocnet <-> network round-trip retains multiplex/multi-wave ties", {
   expect_identical(as_matrix(sn), as_matrix(back))
 })
 
+test_that("a network with multiple edges coerces on to every other class", {
+  # `as_network()` writes each layer, wave, or sign of a dyad as an edge of
+  # its own, which a sociomatrix cannot hold.
+  for (x in list(irps_wwi, ison_lawfirm, ison_algebra, fict_marvel)) {
+    nw <- as_network(x)
+    expect_equal(net_ties(as_igraph(nw)), net_ties(x), ignore_attr = TRUE)
+    expect_equal(net_ties(as_tidygraph(nw)), net_ties(x), ignore_attr = TRUE)
+    expect_equal(is_multiplex(as_igraph(nw)), is_multiplex(x))
+    expect_equal(is_signed(as_igraph(nw)), is_signed(x))
+    expect_equal(nrow(as_edgelist(nw)), nrow(as_edgelist(x)))
+  }
+})
+
 test_that("two-mode stocnet <-> network round-trip retains ties and attributes", {
   # A two-mode network with a tie attribute (date/wave) including a repeated
   # dyad across waves, which requires a multi-edge bipartite network.
