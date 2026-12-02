@@ -20,6 +20,39 @@ for(fm in formats) {
   })
 }
 
+test_that("graphml and gml files keep what a network records", {
+  skip_if_not_installed("xml2")
+  sig <- function(x) c(net_nodes(x), net_ties(x), is_twomode(x),
+                       is_directed(x), is_weighted(x), is_signed(x),
+                       is_multiplex(x), is_labelled(x))
+  for (x in list(ison_southern_women, irps_wwi, ison_lawfirm, ison_algebra)) {
+    for (fm in c("graphml", "gml")) {
+      file <- tempfile()
+      on.exit(unlink(list.files(dirname(file), basename(file),
+                                full.names = TRUE)), add = TRUE)
+      # a network's changes are no table either format holds, as tested below
+      suppressWarnings(get(paste0("write_", fm))(x, filename = file))
+      y <- get(paste0("read_", fm))(file)
+      expect_equal(sig(y), sig(x), info = fm)
+      expect_identical(node_names(y), node_names(x), info = fm)
+    }
+  }
+  # GraphML and GML hold one value for each graph attribute, so the names of
+  # the modes, and the direction of each layer, are encoded to survive.
+  for (fm in c("graphml", "gml")) {
+    file <- tempfile(fileext = paste0(".", fm))
+    suppressWarnings(get(paste0("write_", fm))(ison_southern_women, filename = file))
+    expect_identical(get(paste0("read_", fm))(file)$info$modes,
+                     ison_southern_women$info$modes)
+    get(paste0("write_", fm))(ison_algebra, filename = file)
+    expect_identical(get(paste0("read_", fm))(file)$info$directed,
+                     ison_algebra$info$directed)
+  }
+  # Neither format holds a table, which the user is told.
+  expect_warning(write_gml(ison_classmates, filename = tempfile()),
+                 "holds no tables")
+})
+
 test_that("read_graphml reads all graphs and all key scopes", {
   skip_if_not_installed("xml2")
   nc <- read_graphml(testthat::test_path("sheets", "networkcanvas.graphml"))

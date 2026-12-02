@@ -528,7 +528,7 @@ read_graphml <- function(file = file.choose(), ego = TRUE) {
     # a cognitive social structure, however the reporters are recorded.
     if(ego) out <- mutate_info(out, observation = "egocentric")
     out
-  } else as_stocnet(.graphml_build(parsed))
+  } else as_stocnet(.decode_graph_attrs(.graphml_build(parsed)))
 }
 
 # Maps each <key> declaration to its human-readable name, type, scope, and
@@ -637,7 +637,9 @@ read_graphml <- function(file = file.choose(), ego = TRUE) {
     nodes <- data.frame(row.names = seq_along(ids))
   # Retained for parity with igraph's reader, and so that nodes can be traced
   # back to the file, but only where it says something the names do not.
-  if(!"id" %in% names(nodes) && !identical(ids, as.character(seq_along(ids))))
+  # The ids that igraph's writer gives, "n0", "n1", and so on, are positions too.
+  if(!"id" %in% names(nodes) && !identical(ids, as.character(seq_along(ids))) &&
+     !identical(ids, paste0("n", seq_along(ids) - 1)))
     nodes$id <- ids
   if(any(c("name", "label") %in% names(nodes))) {
     if(!"name" %in% names(nodes)) nodes$name <- nodes$label
@@ -836,7 +838,25 @@ read_graphml <- function(file = file.choose(), ego = TRUE) {
 read_gml <- function(file = file.choose()) {
   if(missing(file)) cli::cli_alert_success("Executing: read_gml('{file}')")
   if(!grepl("\\.gml$", file, ignore.case = TRUE)) file <- paste0(file, ".gml")
-  as_stocnet(igraph::read_graph(file, format = "gml"))
+  g <- .decode_graph_attrs(igraph::read_graph(file, format = "gml"))
+  # GML requires an id for every node, which `write_gml()` and most other
+  # writers number from 0, so an id that only counts the nodes is dropped.
+  if("id" %in% igraph::vertex_attr_names(g) &&
+     isTRUE(all(igraph::V(g)$id == seq_len(igraph::vcount(g)) - 1)))
+    g <- igraph::delete_vertex_attr(g, "id")
+  # GML has no logical type, so `write_gml()` records which were logical.
+  for (what in c("nodes", "ties")) {
+    marker <- paste0("snetlogical", what)
+    if (!marker %in% igraph::graph_attr_names(g)) next
+    for (a in igraph::graph_attr(g, marker)) {
+      if (what == "nodes" && a %in% igraph::vertex_attr_names(g))
+        igraph::vertex_attr(g, a) <- as.logical(igraph::vertex_attr(g, a))
+      if (what == "ties" && a %in% igraph::edge_attr_names(g))
+        igraph::edge_attr(g, a) <- as.logical(igraph::edge_attr(g, a))
+    }
+    g <- igraph::delete_graph_attr(g, marker)
+  }
+  as_stocnet(g)
 }
 
 #' @rdname make_read
@@ -1412,7 +1432,7 @@ write_graphml <- function(.data,
     snet_success("Writing to {.file {filename}}")
   } 
   if(!grepl("\\.graphml$", filename)) filename <- paste0(filename, ".graphml")
-  igraph::write_graph(as_igraph(.data),
+  igraph::write_graph(.encode_graph_attrs(as_igraph(.data), "GraphML"),
                       filename,
                       format = "graphml")
 }
@@ -1430,21 +1450,36 @@ write_gml <- function(.data,
   if(!grepl("\\.gml$", filename, ignore.case = TRUE)) filename <- paste0(filename, ".gml")
   g <- as_igraph(.data)
   # The GML format keeps 'directed' for the network's own directedness, which
-  # the file already records, so an attribute of that name is dropped here
+  # the file already records. A network whose layers differ in direction
+  # names each, which the file does not record, so that is kept under another
+  # name for `read_gml()` to restore. Otherwise the attribute is dropped,
   # rather than left for igraph's writer to warn that it ignored.
-  if("directed" %in% igraph::graph_attr_names(g))
+  if("directed" %in% igraph::graph_attr_names(g)) {
+    dir <- igraph::graph_attr(g, "directed")
+    if(length(dir) > 1 || !is.null(names(dir)))
+      g <- igraph::set_graph_attr(g, "snetdirected", dir)
     g <- igraph::delete_graph_attr(g, "directed")
+  }
+  g <- .encode_graph_attrs(g, "GML")
   # igraph's GML writer warns when converting logical attributes to numeric;
-  # convert them ourselves first so the export is silent
+  # convert them ourselves first so the export is silent, and record which
+  # they were, so that `read_gml()` can make them logical again.
   for(a in igraph::graph_attr_names(g))
     if(is.logical(igraph::graph_attr(g, a)))
       igraph::graph_attr(g, a) <- as.integer(igraph::graph_attr(g, a))
-  for(a in igraph::vertex_attr_names(g))
-    if(is.logical(igraph::vertex_attr(g, a)))
-      igraph::vertex_attr(g, a) <- as.integer(igraph::vertex_attr(g, a))
-  for(a in igraph::edge_attr_names(g))
-    if(is.logical(igraph::edge_attr(g, a)))
-      igraph::edge_attr(g, a) <- as.integer(igraph::edge_attr(g, a))
+  lgl_nodes <- Filter(function(a) is.logical(igraph::vertex_attr(g, a)),
+                      igraph::vertex_attr_names(g))
+  lgl_ties <- Filter(function(a) is.logical(igraph::edge_attr(g, a)),
+                     igraph::edge_attr_names(g))
+  for(a in lgl_nodes)
+    igraph::vertex_attr(g, a) <- as.integer(igraph::vertex_attr(g, a))
+  for(a in lgl_ties)
+    igraph::edge_attr(g, a) <- as.integer(igraph::edge_attr(g, a))
+  if(length(lgl_nodes))
+    g <- igraph::set_graph_attr(g, "snetlogicalnodes",
+                                .encode_one(lgl_nodes))
+  if(length(lgl_ties))
+    g <- igraph::set_graph_attr(g, "snetlogicalties", .encode_one(lgl_ties))
   igraph::write_graph(g,
                       filename,
                       format = "gml",
@@ -2159,3 +2194,102 @@ write_hif <- function(.data,
 }
 
 # nocov end
+# Graph attributes in GraphML and GML ####
+
+# GraphML and GML hold one value for each graph attribute, and igraph's
+# writers keep only the first of several. A network's metadata often holds
+# several, such as the names of its modes or the direction of each layer,
+# so such a value is written as one string, which `.decode_graph_attrs()`
+# reads back: "snet:<type>:" and then the values, each percent-encoded and
+# separated by ";", with any name before an "=".
+.encode_graph_attrs <- function(g, format) {
+  # A table, such as the changes or the missing ties of a network, has no
+  # place in either format, so it is left out, and the user is told.
+  tables <- Filter(function(a) !is.atomic(igraph::graph_attr(g, a)),
+                   igraph::graph_attr_names(g))
+  if (length(tables)) {
+    snet_warn("{format} holds no tables, so {.val {tables}} {?is/are} not written.")
+    for (a in tables) g <- igraph::delete_graph_attr(g, a)
+  }
+  for (a in igraph::graph_attr_names(g)) {
+    v <- igraph::graph_attr(g, a)
+    if (!is.atomic(v) || length(v) == 0) next
+    if (length(v) == 1 && is.null(names(v))) next
+    type <- class(v)[1]
+    if (!type %in% c("character", "logical", "integer", "numeric")) next
+    g <- igraph::set_graph_attr(g, a, .encode_value(v))
+  }
+  g
+}
+
+# Encodes one value as "snet:<type>:" and its elements, each percent-encoded,
+# separated by ";", and with any name before an "=".
+.encode_value <- function(v) {
+  vals <- .pct_encode(v)
+  if (!is.null(names(v))) vals <- paste0(.pct_encode(names(v)), "=", vals)
+  paste0("snet:", class(v)[1], ":", paste(vals, collapse = ";"))
+}
+
+# Decodes a value that `.encode_value()` encoded, and returns any other as it is.
+.decode_value <- function(v) {
+  if (!is.character(v) || length(v) != 1 || is.na(v) || !startsWith(v, "snet:"))
+    return(v)
+  parts <- regmatches(v, regexec("^snet:([a-z]+):(.*)$", v))[[1]]
+  if (length(parts) != 3) return(v)
+  items <- if (nzchar(parts[3])) strsplit(parts[3], ";", fixed = TRUE)[[1]] else
+    character(0)
+  named <- length(items) > 0 && all(grepl("=", items, fixed = TRUE))
+  vals <- .pct_decode(if (named) sub("^[^=]*=", "", items) else items)
+  vals <- switch(parts[2],
+                 logical = as.logical(vals),
+                 integer = as.integer(vals),
+                 numeric = as.numeric(vals),
+                 vals)
+  if (named) names(vals) <- .pct_decode(sub("=.*$", "", items))
+  vals
+}
+
+# A list of names is encoded even where it holds only one, so that it is read
+# back as a vector of names rather than as one value.
+.encode_one <- function(x) paste0("snet:character:", paste(.pct_encode(x), collapse = ";"))
+
+.decode_graph_attrs <- function(g) {
+  for (a in igraph::graph_attr_names(g)) {
+    v <- igraph::graph_attr(g, a)
+    if (!is.character(v) || length(v) != 1 || is.na(v) ||
+        !startsWith(v, "snet:")) next
+    g <- igraph::set_graph_attr(g, a, .decode_value(v))
+  }
+  # `write_gml()` keeps the direction of each layer under another name,
+  # since GML reserves 'directed' for the network as a whole and drops the
+  # underscores from the names of attributes.
+  if ("snetdirected" %in% igraph::graph_attr_names(g)) {
+    g <- igraph::set_graph_attr(g, "directed",
+                                igraph::graph_attr(g, "snetdirected"))
+    g <- igraph::delete_graph_attr(g, "snetdirected")
+  }
+  g
+}
+
+# Every character but a letter or digit is written as "%" and its hex code,
+# so that no value can be mistaken for a separator, and a missing value is
+# written as ".NA.", which no encoded value can be.
+.pct_encode <- function(x) {
+  vapply(as.character(x), function(s) {
+    if (is.na(s)) return(".NA.")
+    chars <- strsplit(enc2utf8(s), "")[[1]]
+    keep <- grepl("^[A-Za-z0-9]$", chars)
+    chars[!keep] <- vapply(chars[!keep], function(ch)
+      paste0("%", toupper(as.character(charToRaw(ch))), collapse = ""), "")
+    paste(chars, collapse = "")
+  }, "", USE.NAMES = FALSE)
+}
+
+.pct_decode <- function(x) {
+  vapply(x, function(s) {
+    if (identical(s, ".NA.")) return(NA_character_)
+    out <- utils::URLdecode(s)
+    Encoding(out) <- "UTF-8"
+    out
+  }, "", USE.NAMES = FALSE)
+}

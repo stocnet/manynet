@@ -4,6 +4,14 @@
 
 - Added `{netdiffuseR}` to `Enhances` for `as_netdiffuser()`
 
+## Making
+
+- Fixed `read_graphml()` and `read_gml()` failing on two-mode networks
+  - `write_graphml()` and `write_gml()` kept only the first value of metadata
+  - Values such as the names of the modes are now encoded, and decoded on reading
+  - The direction of each layer, and which attributes are logical, now survive
+  - A table that the formats cannot hold, such as the changes, now warns
+
 ## Coercion
 
 - Fixed `as_siena()` writing an undirected layer as an upper triangle
