@@ -53,6 +53,39 @@ test_that("graphml, gml, and pajek files keep what a network records", {
                  "holds no tables")
 })
 
+test_that("each format keeps as much of a network's information as it can", {
+  skip_if_not_installed("xml2")
+  skip_if_not_installed("jsonlite")
+  sw <- ison_southern_women
+  roundtrip <- function(fm, x = sw) {
+    d <- tempfile()
+    dir.create(d)
+    on.exit(unlink(d, recursive = TRUE))
+    suppressWarnings(get(paste0("write_", fm))(x, filename = file.path(d, "net")))
+    files <- list.files(d, full.names = TRUE)
+    get(paste0("read_", fm))(if (fm == "ucinet") grep("##h$", files, value = TRUE)
+                             else files[1])$info
+  }
+  # Formats that hold any information keep all of it.
+  for (fm in c("graphml", "gml", "pajek")) {
+    info <- roundtrip(fm)
+    expect_identical(info[names(sw$info)], sw$info, info = fm)
+  }
+  # DyNetML keeps all that fits the network it reads back,
+  # which here has lost its second mode.
+  info <- roundtrip("dynetml")
+  keep <- setdiff(names(sw$info), "modes")
+  expect_identical(info[keep], sw$info[keep])
+  # UCINET and GEXF have room for a name only.
+  for (fm in c("ucinet", "gexf"))
+    expect_identical(roundtrip(fm)$name, sw$info$name, info = fm)
+  expect_null(roundtrip("gexf")$creator)
+  # GeoJSON keeps its information beside the features.
+  info <- roundtrip("geojson", ison_koenigsberg)
+  expect_identical(info[names(ison_koenigsberg$info)], ison_koenigsberg$info)
+  expect_type(roundtrip("hif")$date, "double")
+})
+
 test_that("read_pajek reads an unlabelled file and names its relations", {
   file <- tempfile(fileext = ".net")
   on.exit(unlink(file))

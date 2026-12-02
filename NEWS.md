@@ -15,7 +15,15 @@
   - Fixed writing no vertex labels
   - Fixed naming its files '.net.paj' rather than '.net'
   - Added a section for each layer of a multiplex network, with its direction
+  - Added the name on the `*Network` line, and the information as comments
 - Fixed `read_pajek()` failing on a file without vertex labels
+- Improved `read_*()` and `write_*()` functions to keep a network's information
+  - `write_dynetml()` writes the name as the id, the rest as properties
+  - `write_geojson()` writes the information beside the features, as `write_hif()`
+  - `write_ucinet()` and `write_gexf()` write the name, where their formats hold one
+  - The `read_*()` functions read it back, dropping what does not fit the network
+  - Fixed `read_ucinet()` not reading the title of a header
+  - Fixed `read_dynetml()` recording reading as a transformation
 
 ## Coercion
 
