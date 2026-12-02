@@ -8,6 +8,11 @@
 - Fixed coercion from a 'network' object with multiple edges
   - `as_igraph.network()` failed on signed layers, and collapsed other layers
   - `as_matrix.network()` and `as_edgelist.network()` now read it as a 'stocnet'
+- Added `as_networkDynamic()` to coerce networks to `{networkDynamic}` objects
+  - Interval ties become edge spells, and panel waves observation spells
+  - Changes to 'active' become vertex spells, others timed vertex attributes
+  - Added `as_stocnet.networkDynamic()` to coerce them back
+  - Fixed `as_igraph.networkDynamic()` failing
 
 ## Manipulating
 

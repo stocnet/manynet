@@ -9,6 +9,12 @@
 #'   - `as_graphAM()` coerces the object into a graph adjacency matrix.
 #'   - `as_diffnet()` coerces a `diffusionModel` (see [as_diffusion()])
 #'   into a `{netdiffuseR}` `diffnet` object.
+#'   - `as_networkDynamic()` coerces the object into a `{networkDynamic}`
+#'   `networkDynamic` object.
+#'   A tie with a 'begin' and an 'end' becomes an edge active over that spell,
+#'   and a tie recorded at a wave becomes an edge active until the next wave.
+#'   Changes to 'active' become the spells of each vertex, and changes to
+#'   other variables become timed vertex attributes.
 #'
 #'   An effort is made for all of these coercion routines to be as lossless
 #'   as possible, though some object classes are better at retaining certain
@@ -29,7 +35,7 @@
 #' The currently implemented coercions or translations are:
 #'
 #'   ```{r, echo = FALSE, comment=""}
-#'   available_methods(collect_functions("^as_(igraph|tidygraph|network|graphAM|diffnet|hypergraph)$"))
+#'   available_methods(collect_functions("^as_(igraph|tidygraph|network|graphAM|diffnet|networkDynamic|hypergraph)$"))
 #'   ```
 NULL
 
@@ -469,32 +475,9 @@ as_igraph.network.goldfish <- function(.data,
 
 #' @export
 as_igraph.networkDynamic <- function(.data, twomode = FALSE) {
-  
-  # edges
-  out <- do.call(rbind, lapply(.data$mel, function(x) 
-    data.frame(x$outl, x$inl, x$atl$active)))
-  names(out) <- c("from","to","begin","end")
-  out <- as.data.frame(out)
-  
-  # nodes
-  nodes <- do.call(rbind, lapply(.data$val, 
-                                 function(x) x[!names(x) %in% c("na","active")]))
-  nodes <- as.data.frame(nodes)
-  names(nodes) <- gsub("vertex.names", "name", names(nodes))
-  
-  out <- igraph::graph_from_data_frame(out, vertices = nodes)
-  
-  # changes
-  changes <- do.call(rbind, lapply(seq_len(.data$val), 
-                                   function(x) data.frame(node = x, 
-                                                          if(is.null(.data$val[[x]]$active)) 
-                                                            matrix(c(NA, NA), ncol = 2) else 
-                                                              .data$val[[x]]$active
-                                   )))
-  names(changes) <- c("node","begin","end")
-  changes <- stats::na.omit(changes)
-  
-  as_igraph(bind_changes(out, changes))
+  # The spells and timed attributes are read into a 'stocnet' first,
+  # so that each spell of a tie keeps its 'begin' and 'end'.
+  as_igraph(as_stocnet.networkDynamic(.data), twomode = twomode)
 }
 
 #' @export
@@ -1276,4 +1259,153 @@ as_diffnet.diff_model <- function(.data,
     
 }
 # nocov end
+
+# networkDynamic ####
+
+#' @rdname coerce_graph
+#' @export
+as_networkDynamic <- function(.data, twomode = FALSE) UseMethod("as_networkDynamic")
+
+#' @export
+as_networkDynamic.default <- function(.data, twomode = FALSE) {
+  as_networkDynamic(as_stocnet(.data))
+}
+
+#' @export
+as_networkDynamic.networkDynamic <- function(.data, twomode = FALSE) .data
+
+#' @export
+as_networkDynamic.stocnet <- function(.data, twomode = FALSE) {
+  snet_requires("networkDynamic")
+  ties <- .data$ties
+  upd <- .data$info$update
+  if (!is.null(ties) && "time" %in% names(ties) && !all(c("begin", "end") %in% names(ties))) {
+    if (any(upd == "increment"))
+      snet_unavailable("Coercing a network that records increments to a",
+                       "'networkDynamic' is not yet available.")
+    # A panel restates its ties at each wave, so each tie is active from its
+    # wave until the next one. The last wave lasts as long as the one before.
+    waves <- sort(unique(.spell_time(ties$time)))
+    gap <- if (length(waves) > 1) min(diff(waves)) else 1
+    nxt <- c(waves[-1], waves[length(waves)] + gap)
+    ties$begin <- .spell_time(ties$time)
+    ties$end <- nxt[match(ties$begin, waves)]
+    ties$time <- NULL
+    # `{networkDynamic}` records the waves of a panel as its observation
+    # spells, which is how `as_stocnet()` tells a panel from intervals.
+    observations <- Map(c, waves, nxt)
+  } else observations <- NULL
+  timed <- !is.null(ties) && all(c("begin", "end") %in% names(ties))
+  if (timed) {
+    ties$begin <- .spell_time(ties$begin)
+    ties$end <- .spell_time(ties$end)
+    ties$end[is.na(ties$end)] <- Inf
+    # Each tie becomes one edge, active over each of the spells it is held in.
+    keys <- setdiff(names(ties), c("begin", "end"))
+    edges <- dplyr::distinct(ties[keys])
+    edges$.edge <- seq_len(nrow(edges))
+    ties <- dplyr::left_join(ties, edges, by = keys)
+    .data$ties <- edges
+  }
+  # The node columns that the changes describe become timed attributes below,
+  # and 'active' is the name `{networkDynamic}` keeps for the vertex spells,
+  # so these are not written as attributes that hold throughout.
+  ch <- .data$changes
+  initial <- NULL
+  if (!is.null(ch) && !is.null(.data$nodes)) {
+    # A node column that changes holds its value until the first change,
+    # so that value becomes the first spell of the timed attribute.
+    held <- intersect(names(.data$nodes), setdiff(unique(ch$var), "active"))
+    # A column that holds no value before its first change stays a static
+    # attribute, so that it is still there when the network is read back.
+    held <- held[vapply(.data$nodes[held], function(x) any(!is.na(x)), logical(1))]
+    initial <- .data$nodes[held]
+    .data$nodes <- .data$nodes[setdiff(names(.data$nodes), c(held, "active"))]
+  }
+  # The changes are written as spells below, rather than as the network
+  # attribute that `as_network()` would otherwise keep them in.
+  .data$changes <- NULL
+  out <- as_network(.data)
+  if (timed) {
+    held <- network::get.edge.attribute(out, ".edge", unlist = FALSE)
+    held <- vapply(held, function(v) if (is.null(v)) NA_integer_ else as.integer(v),
+                   integer(1))
+    spells <- merge(data.frame(e = seq_along(held), .edge = held),
+                    ties[c(".edge", "begin", "end")], by = ".edge")
+    # An edge can be given only one spell per call, so the spells are added in
+    # rounds: each edge's first spell, then its second, and so on.
+    spells <- spells[order(spells$e, spells$begin), ]
+    spells$round <- stats::ave(spells$e, spells$e, FUN = seq_along)
+    for (r in sort(unique(spells$round))) {
+      s <- spells[spells$round == r, ]
+      out <- networkDynamic::activate.edges(out, onset = s$begin,
+                                            terminus = s$end, e = s$e)
+    }
+    out <- network::delete.edge.attribute(out, ".edge")
+  }
+  # Changes to 'active' become the spells of each vertex,
+  # and changes to any other variable become timed vertex attributes.
+  if (!is.null(ch) && nrow(ch) > 0) {
+    ch$time <- .spell_time(ch$time)
+    act <- ch[ch$var == "active", ]
+    for (v in unique(act$node)) {
+      a <- act[act$node == v, ]
+      a <- a[order(a$time), ]
+      on <- as.logical(vapply(a$value, function(x) as.character(x)[1], ""))
+      # Walk through the changes in order: a spell starts where the node
+      # becomes active and ends where it next becomes inactive. A node first
+      # made inactive was active from the start.
+      starts <- ends <- numeric(0)
+      now <- if (isFALSE(on[1])) -Inf else NA
+      for (k in seq_along(on)) {
+        if (isTRUE(on[k]) && is.na(now)) now <- a$time[k]
+        if (isFALSE(on[k]) && !is.na(now)) {
+          starts <- c(starts, now); ends <- c(ends, a$time[k]); now <- NA
+        }
+      }
+      if (!is.na(now)) { starts <- c(starts, now); ends <- c(ends, Inf) }
+      for (k in seq_along(starts))
+        out <- networkDynamic::activate.vertices(out, onset = starts[k],
+                                                 terminus = ends[k], v = v)
+    }
+    other <- ch[ch$var != "active", ]
+    for (v in names(initial)) {
+      start <- dplyr::tibble(time = -Inf, node = seq_len(nrow(initial)),
+                             var = v, value = as.list(initial[[v]]))
+      other <- dplyr::bind_rows(start[!is.na(initial[[v]]), ], other)
+    }
+    for (var in unique(other$var)) {
+      o <- other[other$var == var, ]
+      o <- o[order(o$node, o$time), ]
+      nxt <- stats::ave(o$time, o$node, FUN = function(t) c(t[-1], Inf))
+      for (k in seq_len(nrow(o)))
+        out <- networkDynamic::activate.vertex.attribute(
+          out, prefix = var, value = o$value[[k]],
+          onset = o$time[k], terminus = nxt[k], v = o$node[k])
+    }
+  }
+  # `{network}` keeps a vertex attribute 'na' of its own, which a timed 'na'
+  # (nonresponse) attribute does not replace, so it is restored if lost.
+  if (!"na" %in% network::list.vertex.attributes(out))
+    out <- network::set.vertex.attribute(out, "na", FALSE)
+  if (!inherits(out, "networkDynamic"))
+    class(out) <- c("networkDynamic", class(out))
+  if (timed) {
+    span <- range(c(ties$begin, ties$end[is.finite(ties$end)]))
+    out <- network::set.network.attribute(out, "net.obs.period",
+                                          list(observations = observations %||% list(span),
+                                               mode = "discrete",
+                                               time.increment = NA,
+                                               time.unit = "unknown"))
+  }
+  out
+}
+
+# `{networkDynamic}` counts time as a number, so dates become numbers too
+# and anything else, such as named waves, is numbered in order.
+.spell_time <- function(x) {
+  if (is.numeric(x)) return(as.numeric(x))
+  if (inherits(x, c("Date", "POSIXt"))) return(as.numeric(x))
+  match(x, sort(unique(x)))
+}
 

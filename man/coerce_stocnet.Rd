@@ -108,6 +108,15 @@ An effort is made for all of these coercion routines to be as lossless
 as possible, though some object classes are better at retaining certain
 kinds of information than others.
 }
+\section{Dynamic networks}{
+
+\code{as_stocnet()} reads a \code{{networkDynamic}} 'networkDynamic' object.
+Each spell of an edge in a 'networkDynamic' becomes a tie with a 'begin'
+and an 'end', the spells of each vertex become changes to 'active',
+and its timed vertex attributes become changes to those attributes.
+\code{\link[=as_networkDynamic]{as_networkDynamic()}} coerces the other way.
+}
+
 \section{Text}{
 
 \code{as_stocnet()} reads a document-feature matrix of \code{{quanteda}} ('dfm')

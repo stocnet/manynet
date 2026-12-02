@@ -62,6 +62,34 @@ test_that("a network with multiple edges coerces on to every other class", {
   }
 })
 
+test_that("stocnet <-> networkDynamic keeps spells, panels, and changes", {
+  skip_if_not_installed("networkDynamic")
+  nd <- networkDynamic::networkDynamic(
+    edge.spells = data.frame(onset = c(1, 3, 2, 0), terminus = c(2, 5, 4, 6),
+                             tail = c(1, 1, 2, 3), head = c(2, 2, 3, 4)),
+    vertex.spells = data.frame(onset = c(0, 1, 0, 0), terminus = c(6, 6, 3, 6),
+                               vertex.id = 1:4), verbose = FALSE)
+  sn <- as_stocnet(nd)
+  expect_true(all(c("begin", "end") %in% names(sn$ties)))
+  expect_equal(nrow(sn$ties), 4)
+  expect_true("active" %in% sn$changes$var)
+  back <- as_networkDynamic(sn)
+  expect_s3_class(back, "networkDynamic")
+  spells <- function(x) {
+    s <- networkDynamic::get.edge.activity(x, as.spellList = TRUE)[1:4]
+    s[order(s$tail, s$head, s$onset), ]
+  }
+  expect_equal(spells(back), spells(nd), ignore_attr = TRUE)
+  # A panel is held as observation spells, and comes back as waves.
+  panel <- as_stocnet(as_networkDynamic(ison_classmates))
+  expect_equal(table(panel$ties$layer, panel$ties$time),
+               table(ison_classmates$ties$layer, ison_classmates$ties$time))
+  # A network with no time comes back without any.
+  static <- as_stocnet(as_networkDynamic(ison_adolescents))
+  expect_false(any(c("begin", "end", "time") %in% names(static$ties)))
+  expect_equal(net_ties(static), net_ties(ison_adolescents), ignore_attr = TRUE)
+})
+
 test_that("two-mode stocnet <-> network round-trip retains ties and attributes", {
   # A two-mode network with a tie attribute (date/wave) including a repeated
   # dyad across waves, which requires a multi-edge bipartite network.

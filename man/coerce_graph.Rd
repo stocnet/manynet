@@ -8,6 +8,7 @@
 \alias{as_hypergraph}
 \alias{as_graphAM}
 \alias{as_diffnet}
+\alias{as_networkDynamic}
 \title{Coercing into graph objects}
 \usage{
 as_igraph(.data, twomode = FALSE)
@@ -21,6 +22,8 @@ as_hypergraph(.data)
 as_graphAM(.data, twomode = NULL)
 
 as_diffnet(.data, twomode = FALSE)
+
+as_networkDynamic(.data, twomode = FALSE)
 }
 \arguments{
 \item{.data}{An object of a \code{{manynet}}-consistent class:
@@ -41,27 +44,30 @@ By default FALSE.}
 \value{
 The currently implemented coercions or translations are:
 
-\if{html}{\out{<div class="sourceCode">}}\preformatted{              data.frame default diff_model diffnet hypergraph igraph list
-as_diffnet                                *                               
-as_graphAM                     *                                          
-as_hypergraph                  *                             *            
-as_igraph              *                  *       *                 *     
-as_network             *                          *                 *     
-as_tidygraph           *                  *       *                 *    *
-              matrix network network.goldfish networkDynamic siena sienadata
-as_diffnet                                                                  
-as_graphAM         *                                                        
-as_hypergraph                                                               
-as_igraph          *       *                *              *     *         *
-as_network         *       *                *              *     *         *
-as_tidygraph       *       *                *              *     *         *
-              stocnet tbl_graph
-as_diffnet                     
-as_graphAM                     
-as_hypergraph                  
-as_igraph           *         *
-as_network          *         *
-as_tidygraph        *         *
+\if{html}{\out{<div class="sourceCode">}}\preformatted{                  data.frame default diff_model diffnet hypergraph igraph list
+as_diffnet                                    *                               
+as_graphAM                         *                                          
+as_hypergraph                      *                             *            
+as_igraph                  *                  *       *                 *     
+as_network                 *                          *                 *     
+as_networkDynamic                  *                                          
+as_tidygraph               *                  *       *                 *    *
+                  matrix network network.goldfish networkDynamic siena
+as_diffnet                                                            
+as_graphAM             *                                              
+as_hypergraph                                                         
+as_igraph              *       *                *              *     *
+as_network             *       *                *              *     *
+as_networkDynamic                                              *      
+as_tidygraph           *       *                *              *     *
+                  sienadata stocnet tbl_graph
+as_diffnet                                   
+as_graphAM                                   
+as_hypergraph                                
+as_igraph                 *       *         *
+as_network                *       *         *
+as_networkDynamic                 *          
+as_tidygraph              *       *         *
 }\if{html}{\out{</div>}}
 }
 \description{
@@ -74,6 +80,12 @@ of social network objects in R into the declared class:
 \item \code{as_graphAM()} coerces the object into a graph adjacency matrix.
 \item \code{as_diffnet()} coerces a \code{diffusionModel} (see \code{\link[=as_diffusion]{as_diffusion()}})
 into a \code{{netdiffuseR}} \code{diffnet} object.
+\item \code{as_networkDynamic()} coerces the object into a \code{{networkDynamic}}
+\code{networkDynamic} object.
+A tie with a 'begin' and an 'end' becomes an edge active over that spell,
+and a tie recorded at a wave becomes an edge active until the next wave.
+Changes to 'active' become the spells of each vertex, and changes to
+other variables become timed vertex attributes.
 }
 
 An effort is made for all of these coercion routines to be as lossless

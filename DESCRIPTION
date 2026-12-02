@@ -25,6 +25,7 @@ Suggests:
     jsonlite,
     methods,
     MoNAn,
+    networkDynamic,
     readxl,
     RSiena,
     sna,
