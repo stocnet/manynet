@@ -32,6 +32,8 @@ Suggests:
     testthat (>= 3.0.0),
     tibble,
     xml2
+Enhances:
+    netdiffuseR
 Authors@R: 
     c(person(given = "James",
              family = "Hollway",

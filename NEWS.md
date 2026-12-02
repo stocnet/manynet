@@ -1,5 +1,9 @@
 # manynet 2.5.1
 
+## Package
+
+- Added `{netdiffuseR}` to `Enhances` for `as_netdiffuser()`
+
 ## Coercion
 
 - Fixed `as_siena()` writing an undirected layer as an upper triangle
@@ -13,6 +17,11 @@
   - Changes to 'active' become vertex spells, others timed vertex attributes
   - Added `as_stocnet.networkDynamic()` to coerce them back
   - Fixed `as_igraph.networkDynamic()` failing
+- Renamed `as_diffnet()` to `as_netdiffuser()`, after its package
+  - `{netdiffuseR}` exports an `as_diffnet()` of its own
+  - Now coerces any network with a diffusion, as `play_diffusion()` records it
+  - The first time each node is infected becomes its time of adoption
+  - Added `as_stocnet.diffnet()` to coerce them back
 
 ## Manipulating
 

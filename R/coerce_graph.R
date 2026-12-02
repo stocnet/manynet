@@ -7,8 +7,9 @@
 #'   - `as_tidygraph()` coerces the object into a `{tidygraph}` `tbl_graph` object.
 #'   - `as_network()` coerces the object into a `{network}` `network` object.
 #'   - `as_graphAM()` coerces the object into a graph adjacency matrix.
-#'   - `as_diffnet()` coerces a `diffusionModel` (see [as_diffusion()])
-#'   into a `{netdiffuseR}` `diffnet` object.
+#'   - `as_netdiffuser()` coerces a network with a diffusion
+#'   (see [play_diffusion()]) into a `{netdiffuseR}` `diffnet` object.
+#'   The first time each node is infected becomes its time of adoption.
 #'   - `as_networkDynamic()` coerces the object into a `{networkDynamic}`
 #'   `networkDynamic` object.
 #'   A tie with a 'begin' and an 'end' becomes an edge active over that spell,
@@ -35,7 +36,7 @@
 #' The currently implemented coercions or translations are:
 #'
 #'   ```{r, echo = FALSE, comment=""}
-#'   available_methods(collect_functions("^as_(igraph|tidygraph|network|graphAM|diffnet|networkDynamic|hypergraph)$"))
+#'   available_methods(collect_functions("^as_(igraph|tidygraph|network|graphAM|netdiffuser|networkDynamic|hypergraph)$"))
 #'   ```
 NULL
 
@@ -1228,11 +1229,11 @@ as_graphAM.matrix <- function(.data, twomode = NULL) {
 
 #' @rdname coerce_graph
 #' @export
-as_diffnet <- function(.data,
-                       twomode = FALSE) UseMethod("as_diffnet")
+as_netdiffuser <- function(.data,
+                           twomode = FALSE) UseMethod("as_netdiffuser")
 
 #' @export
-as_diffnet.diff_model <- function(.data,
+as_netdiffuser.diff_model <- function(.data,
                                   twomode = FALSE) {
   out <- summary(.data) |> dplyr::filter(event == "I") |> 
     dplyr::distinct(nodes, .keep_all = TRUE) |> 
@@ -1256,9 +1257,88 @@ as_diffnet.diff_model <- function(.data,
                      # meta = meta
       ), class = "diffnet")
     }
-    
+
 }
 # nocov end
+
+#' @export
+as_netdiffuser.default <- function(.data, twomode = FALSE) {
+  as_netdiffuser(as_stocnet(.data))
+}
+
+#' @export
+as_netdiffuser.diffnet <- function(.data, twomode = FALSE) .data
+
+#' @export
+as_netdiffuser.stocnet <- function(.data, twomode = FALSE) {
+  snet_requires("netdiffuseR")
+  if (is_twomode(.data))
+    snet_abort(c("A 'diffnet' holds a one-mode network.",
+                 "i" = "Project the network first, for example with {.fn to_mode1}."))
+  if (is_multiplex(.data))
+    snet_abort(c("A 'diffnet' holds one relation.",
+                 "i" = "Choose a layer first, for example with {.fn to_layer}."))
+  if (isTRUE(.data$info$update == "increment"))
+    snet_unavailable("Coercing a network that records increments to a",
+                     "'diffnet' is not yet available.")
+  n <- net_nodes(.data)
+  # The time each node adopts is the first moment it is infected,
+  # which is how `play_diffusion()` and `as_stocnet()` record a diffusion.
+  ch <- .data$changes
+  toa <- rep(NA_real_, n)
+  if (!is.null(ch) && "diffusion" %in% ch$var) {
+    inf <- ch[ch$var == "diffusion" &
+                vapply(ch$value, function(v) identical(as.character(v), "I"),
+                       logical(1)), ]
+    first <- tapply(as.numeric(inf$time), inf$node, min)
+    toa[as.integer(names(first))] <- first
+  }
+  if (all(is.na(toa)))
+    snet_abort(c("There are no times of adoption to make a 'diffnet' from.",
+                 "i" = "Record them as changes to 'diffusion', as {.fn play_diffusion} does."))
+  if (any(toa != round(toa), na.rm = TRUE))
+    snet_abort("A 'diffnet' counts time in whole periods, so the times of adoption must be integers.")
+  ties <- .data$ties
+  t0 <- min(c(toa, if ("time" %in% names(ties)) ties$time), na.rm = TRUE)
+  t1 <- max(c(toa, if ("time" %in% names(ties)) ties$time), na.rm = TRUE)
+  # The ties of each period: a panel carries each wave forward until the next,
+  # and a tie with an interval is held where the period falls within it.
+  at <- function(p) {
+    if ("time" %in% names(ties)) {
+      waves <- sort(unique(ties$time))
+      w <- if (any(waves <= p)) max(waves[waves <= p]) else min(waves)
+      ties[ties$time == w, ]
+    } else if ("begin" %in% names(ties)) {
+      ties[ties$begin <= p & (is.na(ties$end) | p < ties$end), ]
+    } else ties
+  }
+  graph <- lapply(t0:t1, function(p) {
+    tp <- at(p)
+    m <- matrix(0, n, n)
+    if (nrow(tp) > 0) {
+      w <- if ("weight" %in% names(tp)) tp$weight else 1
+      m[cbind(tp$from, tp$to)] <- w
+      if (!is_directed(.data)) m[cbind(tp$to, tp$from)] <- w
+    }
+    ids <- if (is_labelled(.data)) node_labels(.data) else seq_len(n)
+    dimnames(m) <- list(ids, ids)
+    m
+  })
+  ids <- dimnames(graph[[1]])
+  graph <- array(unlist(graph), dim = c(n, n, length(graph)),
+                 dimnames = c(ids, list(t0:t1)))
+  statics <- .data$nodes
+  if (!is.null(statics))
+    statics <- as.data.frame(statics[setdiff(names(statics), c("label", "active"))])
+  if (!is.null(statics) && ncol(statics) == 0) statics <- NULL
+  netdiffuseR::new_diffnet(graph = graph, toa = as.integer(toa),
+                           t0 = t0, t1 = t1,
+                           vertex.static.attrs = statics,
+                           undirected = !is_directed(.data),
+                           self = is_looped(.data),
+                           name = .data$info$name %||% "Diffusion Network",
+                           behavior = .data$info$behavior)
+}
 
 # networkDynamic ####
 

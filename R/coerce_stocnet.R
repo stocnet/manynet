@@ -31,11 +31,16 @@ NULL
 
 #' @rdname coerce_stocnet
 #' @section Dynamic networks:
-#'   `as_stocnet()` reads a `{networkDynamic}` 'networkDynamic' object.
+#'   `as_stocnet()` reads a `{networkDynamic}` 'networkDynamic' object
+#'   and a `{netdiffuseR}` 'diffnet' object.
 #'   Each spell of an edge in a 'networkDynamic' becomes a tie with a 'begin'
 #'   and an 'end', the spells of each vertex become changes to 'active',
 #'   and its timed vertex attributes become changes to those attributes.
-#'   [as_networkDynamic()] coerces the other way.
+#'   The graph of each period in a 'diffnet' becomes the ties recorded at that
+#'   period (or, where the graph does not change, ties recorded once),
+#'   and the time of adoption of each node becomes a change to 'diffusion',
+#'   as [play_diffusion()] records it.
+#'   [as_networkDynamic()] and [as_netdiffuser()] coerce the other way.
 #' @section Text:
 #'   `as_stocnet()` reads a document-feature matrix of `{quanteda}` ('dfm')
 #'   and a term-document or document-term matrix of `{tm}`
@@ -819,6 +824,66 @@ as_stocnet.networkDynamic <- function(.data, twomode = FALSE, ...) {
     .data$nodes <- dplyr::tibble(.rows = net_nodes(.data))
   if (!name %in% names(.data$nodes)) .data$nodes[[name]] <- value
   .data
+}
+
+# netdiffuseR ####
+
+#' @export
+as_stocnet.diffnet <- function(.data, twomode = FALSE, ...) {
+  meta <- .data$meta
+  # Each period's graph becomes the ties recorded at that period,
+  # unless the graph does not change, in which case its ties are recorded once.
+  graphs <- lapply(.data$graph, as.matrix)
+  static <- all(vapply(graphs, identical, logical(1), graphs[[1]]))
+  periods <- if (static) 1 else seq_along(graphs)
+  ties <- do.call(rbind, lapply(periods, function(p) {
+    m <- graphs[[p]]
+    if (isTRUE(meta$undirected)) m[lower.tri(m)] <- 0
+    idx <- which(m != 0, arr.ind = TRUE)
+    if (nrow(idx) == 0) return(NULL)
+    data.frame(from = idx[, 1], to = idx[, 2], weight = m[idx],
+               time = if (static) NA else meta$pers[p])
+  }))
+  if (is.null(ties)) ties <- data.frame(from = integer(0), to = integer(0))
+  ties <- dplyr::as_tibble(ties)
+  if (static) ties$time <- NULL
+  if (!is.null(ties$weight) && all(ties$weight == 1)) ties$weight <- NULL
+  ties <- if (static) ties[order(ties$from, ties$to), ] else
+    ties[order(ties$time, ties$from, ties$to), ]
+  nodes <- dplyr::tibble(label = as.character(meta$ids))
+  if (!is.null(.data$vertex.static.attrs) && ncol(.data$vertex.static.attrs) > 0)
+    nodes <- dplyr::bind_cols(nodes, dplyr::as_tibble(.data$vertex.static.attrs))
+  info <- list(name = meta$name, directed = !isTRUE(meta$undirected))
+  if (!is.null(meta$behavior)) info$behavior <- meta$behavior
+  if (!static) info$update <- "replace"
+  out <- make_stocnet(info = info, nodes = nodes, ties = ties)
+  # The time of adoption becomes the moment each node is infected,
+  # which is how `play_diffusion()` records a diffusion.
+  toa <- .data$toa
+  if (!is.null(toa) && any(!is.na(toa))) {
+    adopters <- which(!is.na(toa))
+    out <- .append_changes(out, data.frame(time = unname(toa[adopters]),
+                                           node = adopters, value = "I"),
+                           "diffusion")
+  }
+  # A dynamic vertex attribute becomes a change at each period its value changes.
+  dyn <- .data$vertex.dyn.attrs
+  if (length(dyn) > 0 && ncol(dyn[[1]]) > 0) {
+    for (a in colnames(dyn[[1]])) {
+      vals <- vapply(dyn, function(d) d[[a]], dyn[[1]][[a]])
+      vals <- matrix(vals, ncol = length(dyn))
+      changed <- cbind(TRUE, vals[, -1, drop = FALSE] !=
+                         vals[, -ncol(vals), drop = FALSE])
+      idx <- which(changed & !is.na(vals), arr.ind = TRUE)
+      if (nrow(idx) == 0) next
+      rows <- data.frame(time = meta$pers[idx[, 2]], node = idx[, 1],
+                         value = vals[idx])
+      # The attribute holds its value at the first period from the start.
+      out <- .set_node_column(out, a, vals[, 1])
+      out <- .append_changes(out, rows[rows$time != meta$pers[1], ], a)
+    }
+  }
+  out
 }
 
 # RSiena ####

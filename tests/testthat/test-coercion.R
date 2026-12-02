@@ -1,7 +1,9 @@
 lossless_roundtrip <- function(obj, to_class) {
   from_class <- class(obj)[1]
-  if(to_class == "tbl_graph") to_class <- "tidygraph"
-  if(from_class == "tbl_graph") from_class <- "tidygraph"
+  if(to_class %in% names(manynet_class_functions))
+    to_class <- manynet_class_functions[[to_class]]
+  if(from_class %in% names(manynet_class_functions))
+    from_class <- manynet_class_functions[[from_class]]
   to_fun     <- get(paste0("as_", to_class))
   back_fun   <- get(paste0("as_", from_class))
   
@@ -88,6 +90,25 @@ test_that("stocnet <-> networkDynamic keeps spells, panels, and changes", {
   static <- as_stocnet(as_networkDynamic(ison_adolescents))
   expect_false(any(c("begin", "end", "time") %in% names(static$ties)))
   expect_equal(net_ties(static), net_ties(ison_adolescents), ignore_attr = TRUE)
+})
+
+test_that("stocnet <-> diffnet keeps the graphs and times of adoption", {
+  skip_if_not_installed("netdiffuseR")
+  set.seed(1)
+  pd <- play_diffusion(ison_adolescents, steps = 5)
+  dn <- as_netdiffuser(pd)
+  expect_s3_class(dn, "diffnet")
+  adopted <- pd$changes[pd$changes$var == "diffusion", ]
+  expect_equal(sum(!is.na(dn$toa)), length(unique(adopted$node)))
+  back <- as_stocnet(dn)
+  expect_equal(net_ties(back), net_ties(pd), ignore_attr = TRUE)
+  expect_equal(sort(back$changes$time[back$changes$var == "diffusion"]),
+               sort(tapply(adopted$time, adopted$node, min)), ignore_attr = TRUE)
+  again <- as_netdiffuser(back)
+  expect_identical(as.integer(again$toa), as.integer(dn$toa))
+  # The former name still works, with a warning.
+  expect_warning(old <- as_diffnet(pd), class = "deprecatedWarning")
+  expect_identical(as.integer(old$toa), as.integer(dn$toa))
 })
 
 test_that("two-mode stocnet <-> network round-trip retains ties and attributes", {
