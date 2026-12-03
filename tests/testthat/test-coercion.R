@@ -1393,3 +1393,10 @@ test_that("a time column of an edgelist is not read as a weight", {
   expect_equal(net_tie_attributes(as_tidygraph(ties)), "time")
   expect_equal(as_stocnet(as_tidygraph(ties))$ties$time, c(0, 4, 8))
 })
+
+test_that("as_stocnet keeps the isolates of a network without node attributes", {
+  net <- network::network.initialize(3)
+  net <- network::add.edge(net, 1, 2)
+  expect_equal(as.numeric(net_nodes(as_stocnet(net))), 3)
+  expect_equal(as.numeric(net_nodes(as_stocnet(network::network.initialize(2)))), 2)
+})

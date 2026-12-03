@@ -679,10 +679,13 @@ as_stocnet.network <- function(.data,
   class(out) <- c("stocnet", class(out))
   # Integer vertex names are anonymous node ids, not real labels, so drop them.
   if(!is.null(out$nodes) &&
-     inherits(network::network.vertex.names(.data), "integer")){
+     inherits(network::network.vertex.names(.data), "integer"))
     out$nodes$label <- NULL
-    if(ncol(out$nodes) == 0) out$nodes <- NULL
-  }
+  # A node with no attributes is still a node, so the nodes are kept as rows
+  # without columns, as `as_stocnet.igraph()` keeps them, and an isolate is
+  # not lost from a network that ties alone would count.
+  if(is.null(out$nodes))
+    out$nodes <- dplyr::tibble(.rows = network::network.size(.data))
   .compress_missing(out, .missing_in(missing, out$nodes))
 }
 
