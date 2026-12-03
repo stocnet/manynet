@@ -868,10 +868,12 @@ read_gml <- function(file = file.choose()) {
      isTRUE(all(igraph::V(g)$id == seq_len(igraph::vcount(g)) - 1)))
     g <- igraph::delete_vertex_attr(g, "id")
   # GML has no logical type, so `write_gml()` records which were logical.
-  for (what in c("nodes", "ties")) {
+  for (what in c("graph", "nodes", "ties")) {
     marker <- paste0("snetlogical", what)
     if (!marker %in% igraph::graph_attr_names(g)) next
     for (a in igraph::graph_attr(g, marker)) {
+      if (what == "graph" && a %in% igraph::graph_attr_names(g))
+        igraph::graph_attr(g, a) <- as.logical(igraph::graph_attr(g, a))
       if (what == "nodes" && a %in% igraph::vertex_attr_names(g))
         igraph::vertex_attr(g, a) <- as.logical(igraph::vertex_attr(g, a))
       if (what == "ties" && a %in% igraph::edge_attr_names(g))
@@ -1513,9 +1515,12 @@ write_gml <- function(.data,
   # igraph's GML writer warns when converting logical attributes to numeric;
   # convert them ourselves first so the export is silent, and record which
   # they were, so that `read_gml()` can make them logical again.
-  for(a in igraph::graph_attr_names(g))
-    if(is.logical(igraph::graph_attr(g, a)))
-      igraph::graph_attr(g, a) <- as.integer(igraph::graph_attr(g, a))
+  lgl_graph <- Filter(function(a) is.logical(igraph::graph_attr(g, a)),
+                      igraph::graph_attr_names(g))
+  for(a in lgl_graph)
+    igraph::graph_attr(g, a) <- as.integer(igraph::graph_attr(g, a))
+  if(length(lgl_graph))
+    g <- igraph::set_graph_attr(g, "snetlogicalgraph", .encode_one(lgl_graph))
   lgl_nodes <- Filter(function(a) is.logical(igraph::vertex_attr(g, a)),
                       igraph::vertex_attr_names(g))
   lgl_ties <- Filter(function(a) is.logical(igraph::edge_attr(g, a)),
@@ -1869,11 +1874,14 @@ read_geojson <- function(file = file.choose(), junctions = TRUE,
     sub("\\.(geo)?json$", "", basename(file), ignore.case = TRUE),
     directed = FALSE)
   if(!is.null(crs)) info$crs <- crs
+  out <- make_stocnet(info = info, nodes = nodes, ties = ties)
+  # The rest of the information is added after the network is made, so that
+  # an element that does not fit the network as read is dropped, not refused.
   for(k in setdiff(names(gj$metadata), names(info))) {
     v <- .decode_value(gj$metadata[[k]])
-    info[[k]] <- if(k == "date" && is.integer(v)) as.numeric(v) else v
+    out$info[[k]] <- if(k == "date" && is.integer(v)) as.numeric(v) else v
   }
-  .conform_info(make_stocnet(info = info, nodes = nodes, ties = ties))
+  .conform_info(out)
 }
 
 # The features of a GeoJSON object, whichever of the forms it takes: a
@@ -2417,7 +2425,8 @@ write_hif <- function(.data,
   if (is.null(ties))
     ties <- data.frame(from = integer(0), to = integer(0), weight = numeric(0),
                        layer = character(0), arc = logical(0))
-  directed <- any(ties$arc)
+  # The section headers give the direction, even of a section with no ties.
+  directed <- any(heads[star] == "arcs")
   # Where the relations are named, the direction of each is recorded,
   # as a 'stocnet' records the direction of each layer.
   layer_dir <- if (any(!is.na(ties$layer)))

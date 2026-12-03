@@ -103,6 +103,24 @@ test_that("read_pajek reads an unlabelled file and names its relations", {
   expect_identical(node_names(read_pajek(base)), node_names(ison_adolescents))
 })
 
+test_that("readers keep logical information, fit it to the network, and read empty sections", {
+  # a logical element of the information survives GML
+  f <- tempfile(fileext = ".gml")
+  write_gml(mutate_info(ison_adolescents, centered = TRUE), filename = f)
+  expect_identical(read_gml(f)$info$centered, TRUE)
+  # an element that does not fit the network read back is dropped, not refused
+  skip_if_not_installed("jsonlite")
+  x <- ison_koenigsberg
+  x$info$focal <- "onlyinchanges"
+  f <- tempfile(fileext = ".geojson")
+  suppressWarnings(write_geojson(x, filename = f))
+  expect_null(suppressMessages(read_geojson(f))$info$focal)
+  # a section of arcs with no ties still makes the network directed
+  f <- tempfile(fileext = ".net")
+  writeLines(c("*Vertices 4", "*Arcs"), f)
+  expect_true(is_directed(read_pajek(f)))
+})
+
 test_that("read_graphml reads all graphs and all key scopes", {
   skip_if_not_installed("xml2")
   nc <- read_graphml(testthat::test_path("sheets", "networkcanvas.graphml"))
