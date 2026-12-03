@@ -92,11 +92,18 @@ jobs:
           # release is tagged as such rather than as the next patch.
           tag="v${{ env.PACKAGE_VERSION }}"
           if git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
-            echo "::error::Tag $tag already exists. Raise the Version in DESCRIPTION before merging into main."
-            exit 1
+            # A rerun of this job finds the tag it pushed before a later step
+            # failed, which it reuses. A tag on another commit is a release
+            # that already exists.
+            if [ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$GITHUB_SHA" ]; then
+              echo "::error::Tag $tag already exists on another commit. Raise the Version in DESCRIPTION before merging into main."
+              exit 1
+            fi
+            echo "Tag $tag already points to this commit, so it is reused."
+          else
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "$tag"
           fi
-          git tag "$tag" "$GITHUB_SHA"
-          git push origin "$tag"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Download binaries
