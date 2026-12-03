@@ -17,7 +17,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">manynet</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.1</span>
       </span>
     </div>
 
@@ -89,7 +89,98 @@
     </div>
 
     <div class="section level2">
-<h2 class="page-header" data-toc-text="2.5.0" id="manynet-250">manynet 2.5.0<a class="anchor" aria-label="anchor" href="#manynet-250"></a></h2>
+<h2 class="page-header" data-toc-text="2.5.1" id="manynet-251">manynet 2.5.1<a class="anchor" aria-label="anchor" href="#manynet-251"></a></h2>
+<div class="section level3">
+<h3 id="package-2-5-1">Package<a class="anchor" aria-label="anchor" href="#package-2-5-1"></a></h3>
+<ul><li>Added <a href="https://github.com/USCCANA/netdiffuseR" class="external-link">netdiffuseR</a> to <code>Enhances</code> for <code><a href="../reference/coerce_graph.html">as_netdiffuser()</a></code>
+</li>
+<li>Fixed the release workflow to tag the Version in <code>DESCRIPTION</code>, not a patch</li>
+<li>Removed the unused <code>RSPM</code> variable from the workflows</li>
+<li>Updated CONTRIBUTING so that a function leads one NEWS bullet per version</li>
+</ul></div>
+<div class="section level3">
+<h3 id="making-2-5-1">Making<a class="anchor" aria-label="anchor" href="#making-2-5-1"></a></h3>
+<ul><li>Fixed <code><a href="../reference/make_read.html">read_graphml()</a></code> and <code><a href="../reference/make_read.html">read_gml()</a></code> failing on two-mode networks
+<ul><li>
+<code><a href="../reference/make_write.html">write_graphml()</a></code> and <code><a href="../reference/make_write.html">write_gml()</a></code> kept only the first value of metadata</li>
+<li>Values such as the names of the modes are now encoded, and decoded on reading</li>
+<li>The direction of each layer, and which attributes are logical, now survive</li>
+<li>A table that the formats cannot hold, such as the changes, now warns</li>
+</ul></li>
+<li>Improved <code><a href="../reference/make_write.html">write_pajek()</a></code> so that <code><a href="../reference/make_read.html">read_pajek()</a></code> reads a network back
+<ul><li>Fixed writing no vertex labels</li>
+<li>Fixed naming its files ‘.net.paj’ rather than ‘.net’</li>
+<li>Added a section for each layer of a multiplex network, with its direction</li>
+<li>Added the name on the <code>*Network</code> line, and the information as comments</li>
+</ul></li>
+<li>Fixed <code><a href="../reference/make_read.html">read_pajek()</a></code> failing on a file without vertex labels</li>
+<li>Improved <code>read_*()</code> and <code>write_*()</code> functions to keep a network’s information
+<ul><li>
+<code><a href="../reference/make_write.html">write_dynetml()</a></code> writes the name as the id, the rest as properties</li>
+<li>
+<code><a href="../reference/make_write.html">write_geojson()</a></code> writes the information beside the features, as <code><a href="../reference/make_write.html">write_hif()</a></code>
+</li>
+<li>
+<code><a href="../reference/make_write.html">write_ucinet()</a></code> and <code><a href="../reference/make_write.html">write_gexf()</a></code> write the name, where their formats hold one</li>
+<li>The <code>read_*()</code> functions read it back, dropping what does not fit the network</li>
+<li>Fixed <code><a href="../reference/make_read.html">read_ucinet()</a></code> not reading the title of a header</li>
+<li>Fixed <code><a href="../reference/make_read.html">read_dynetml()</a></code> recording reading as a transformation</li>
+</ul></li>
+</ul></div>
+<div class="section level3">
+<h3 id="classes-2-5-1">Classes<a class="anchor" aria-label="anchor" href="#classes-2-5-1"></a></h3>
+<ul><li>Removed the <code>pillar_shaft()</code> method for ‘mdate’, which <a href="https://vctrs.r-lib.org/" class="external-link">vctrs</a> now prints</li>
+</ul></div>
+<div class="section level3">
+<h3 id="coercion-2-5-1">Coercion<a class="anchor" aria-label="anchor" href="#coercion-2-5-1"></a></h3>
+<ul><li>Fixed <code><a href="../reference/coerce_stocnet.html">as_siena()</a></code> writing an undirected layer as an upper triangle</li>
+<li>Fixed <code>as_stocnet.sienadata()</code> holding each undirected tie twice
+<ul><li>A symmetric dyadic covariate is now read as an undirected layer</li>
+</ul></li>
+<li>Fixed coercion from a ‘network’ object with multiple edges
+<ul><li>
+<code>as_igraph.network()</code> failed on signed layers, and collapsed other layers</li>
+<li>
+<code>as_matrix.network()</code> and <code>as_edgelist.network()</code> now read it as a ‘stocnet’</li>
+</ul></li>
+<li>Fixed <code>as_stocnet.network()</code> losing isolates where the nodes have no attributes</li>
+<li>Added <code><a href="../reference/coerce_graph.html">as_networkDynamic()</a></code> to coerce networks to <a href="https://statnet.org/" class="external-link">networkDynamic</a> objects
+<ul><li>Interval ties become edge spells, and panel waves observation spells</li>
+<li>Changes to ‘active’ become vertex spells, others timed vertex attributes</li>
+<li>Added <code>as_stocnet.networkDynamic()</code> to coerce them back</li>
+<li>Fixed <code>as_igraph.networkDynamic()</code> failing</li>
+</ul></li>
+<li>Renamed <code><a href="../reference/defunct.html">as_diffnet()</a></code> to <code><a href="../reference/coerce_graph.html">as_netdiffuser()</a></code>, after its package
+<ul><li>
+<a href="https://github.com/USCCANA/netdiffuseR" class="external-link">netdiffuseR</a> exports an <code><a href="../reference/defunct.html">as_diffnet()</a></code> of its own</li>
+<li>Now coerces any network with a diffusion, as <code><a href="../reference/make_play.html">play_diffusion()</a></code> records it</li>
+<li>The first time each node is infected becomes its time of adoption</li>
+<li>Added <code>as_stocnet.diffnet()</code> to coerce them back</li>
+</ul></li>
+</ul></div>
+<div class="section level3">
+<h3 id="manipulating-2-5-1">Manipulating<a class="anchor" aria-label="anchor" href="#manipulating-2-5-1"></a></h3>
+<ul><li>Improved <code>join_ties.stocnet()</code> to add the ties of a relation as a new layer
+<ul><li>Values and waves are kept, and unlabelled nodes are matched by position</li>
+</ul></li>
+</ul></div>
+<div class="section level3">
+<h3 id="modifying-2-5-1">Modifying<a class="anchor" aria-label="anchor" href="#modifying-2-5-1"></a></h3>
+<ul><li>Improved <code><a href="../reference/modif_layers.html">to_layer()</a></code> for multiplex networks with missing ties or waves
+<ul><li>Fixed keeping the missing and fixed ties of the other layers</li>
+<li>Fixed failing for a constant layer of a longitudinal network</li>
+</ul></li>
+</ul></div>
+<div class="section level3">
+<h3 id="data-2-5-1">Data<a class="anchor" aria-label="anchor" href="#data-2-5-1"></a></h3>
+<ul><li>Added the school advice of each pupil to <code>ison_classmates</code> as “advice”
+<ul><li>
+<code>delete_incomplete(ison_classmates)</code> now keeps 20 pupils, not 21</li>
+</ul></li>
+</ul></div>
+</div>
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="2.5.0" id="manynet-250">manynet 2.5.0<small>2026-11-15</small><a class="anchor" aria-label="anchor" href="#manynet-250"></a></h2>
 <div class="section level3">
 <h3 id="making-2-5-0">Making<a class="anchor" aria-label="anchor" href="#making-2-5-0"></a></h3>
 <ul><li>Improved the last five making functions to return a named ‘stocnet’

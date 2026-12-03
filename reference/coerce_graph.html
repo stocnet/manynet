@@ -5,8 +5,15 @@ as_igraph() coerces the object into an {igraph} graph object.
 as_tidygraph() coerces the object into a {tidygraph} tbl_graph object.
 as_network() coerces the object into a {network} network object.
 as_graphAM() coerces the object into a graph adjacency matrix.
-as_diffnet() coerces a diffusionModel (see as_diffusion())
-into a {netdiffuseR} diffnet object.
+as_netdiffuser() coerces a network with a diffusion
+(see play_diffusion()) into a {netdiffuseR} diffnet object.
+The first time each node is infected becomes its time of adoption.
+as_networkDynamic() coerces the object into a {networkDynamic}
+networkDynamic object.
+A tie with a 'begin' and an 'end' becomes an edge active over that spell,
+and a tie recorded at a wave becomes an edge active until the next wave.
+Changes to 'active' become the spells of each vertex, and changes to
+other variables become timed vertex attributes.
 
 
 An effort is made for all of these coercion routines to be as lossless
@@ -31,7 +38,7 @@ object classes, which could otherwise lead to some unexpected results."><meta pr
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">manynet</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.1</span>
       </span>
     </div>
 
@@ -109,8 +116,15 @@ of social network objects in R into the declared class:</p><ul><li><p><code>as_i
 <li><p><code>as_tidygraph()</code> coerces the object into a <code>{tidygraph}</code> <code>tbl_graph</code> object.</p></li>
 <li><p><code>as_network()</code> coerces the object into a <code>{network}</code> <code>network</code> object.</p></li>
 <li><p><code>as_graphAM()</code> coerces the object into a graph adjacency matrix.</p></li>
-<li><p><code>as_diffnet()</code> coerces a <code>diffusionModel</code> (see <code><a href="make_play.html">as_diffusion()</a></code>)
-into a <code>{netdiffuseR}</code> <code>diffnet</code> object.</p></li>
+<li><p><code>as_netdiffuser()</code> coerces a network with a diffusion
+(see <code><a href="make_play.html">play_diffusion()</a></code>) into a <code>{netdiffuseR}</code> <code>diffnet</code> object.
+The first time each node is infected becomes its time of adoption.</p></li>
+<li><p><code>as_networkDynamic()</code> coerces the object into a <code>{networkDynamic}</code>
+<code>networkDynamic</code> object.
+A tie with a 'begin' and an 'end' becomes an edge active over that spell,
+and a tie recorded at a wave becomes an edge active until the next wave.
+Changes to 'active' become the spells of each vertex, and changes to
+other variables become timed vertex attributes.</p></li>
 </ul><p>An effort is made for all of these coercion routines to be as lossless
 as possible, though some object classes are better at retaining certain
 kinds of information than others.
@@ -129,7 +143,9 @@ object classes, which could otherwise lead to some unexpected results.</p>
 <span></span>
 <span><span class="fu">as_graphAM</span><span class="op">(</span><span class="va">.data</span>, twomode <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu">as_diffnet</span><span class="op">(</span><span class="va">.data</span>, twomode <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">as_netdiffuser</span><span class="op">(</span><span class="va">.data</span>, twomode <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu">as_networkDynamic</span><span class="op">(</span><span class="va">.data</span>, twomode <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div id="arguments">
@@ -156,27 +172,30 @@ By default FALSE.</p></dd>
     <div id="value">
     <h2>Value</h2>
     <p>The currently implemented coercions or translations are:</p>
-<p></p><div class="sourceCode"><pre><code><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a>              data.frame default diff_model diffnet hypergraph igraph list</span>
-<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>as_diffnet                                <span class="sc">*</span></span>
-<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a>as_graphAM                     <span class="sc">*</span></span>
-<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a>as_hypergraph                  <span class="sc">*</span>                             <span class="er">*</span></span>
-<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a>as_igraph              <span class="sc">*</span>                  <span class="er">*</span>       <span class="er">*</span>                 <span class="er">*</span></span>
-<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a>as_network             <span class="sc">*</span>                          <span class="er">*</span>                 <span class="er">*</span></span>
-<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a>as_tidygraph           <span class="sc">*</span>                  <span class="er">*</span>       <span class="er">*</span>                 <span class="er">*</span>    <span class="er">*</span></span>
-<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a>              matrix network network.goldfish networkDynamic siena sienadata</span>
-<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a>as_diffnet</span>
-<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a>as_graphAM         <span class="sc">*</span></span>
+<p></p><div class="sourceCode"><pre><code><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a>                  data.frame default diff_model diffnet hypergraph igraph list</span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>as_graphAM                         <span class="sc">*</span></span>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a>as_hypergraph                      <span class="sc">*</span>                             <span class="er">*</span></span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a>as_igraph                  <span class="sc">*</span>                  <span class="er">*</span>       <span class="er">*</span>                 <span class="er">*</span></span>
+<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a>as_netdiffuser                     <span class="sc">*</span>          <span class="er">*</span>       <span class="er">*</span></span>
+<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a>as_network                 <span class="sc">*</span>                          <span class="er">*</span>                 <span class="er">*</span></span>
+<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a>as_networkDynamic                  <span class="sc">*</span></span>
+<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a>as_tidygraph               <span class="sc">*</span>                  <span class="er">*</span>       <span class="er">*</span>                 <span class="er">*</span>    <span class="er">*</span></span>
+<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a>                  matrix network network.goldfish networkDynamic siena</span>
+<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a>as_graphAM             <span class="sc">*</span></span>
 <span id="cb1-11"><a href="#cb1-11" tabindex="-1"></a>as_hypergraph</span>
-<span id="cb1-12"><a href="#cb1-12" tabindex="-1"></a>as_igraph          <span class="sc">*</span>       <span class="er">*</span>                <span class="er">*</span>              <span class="er">*</span>     <span class="er">*</span>         <span class="er">*</span></span>
-<span id="cb1-13"><a href="#cb1-13" tabindex="-1"></a>as_network         <span class="sc">*</span>       <span class="er">*</span>                <span class="er">*</span>              <span class="er">*</span>     <span class="er">*</span>         <span class="er">*</span></span>
-<span id="cb1-14"><a href="#cb1-14" tabindex="-1"></a>as_tidygraph       <span class="sc">*</span>       <span class="er">*</span>                <span class="er">*</span>              <span class="er">*</span>     <span class="er">*</span>         <span class="er">*</span></span>
-<span id="cb1-15"><a href="#cb1-15" tabindex="-1"></a>              stocnet tbl_graph</span>
-<span id="cb1-16"><a href="#cb1-16" tabindex="-1"></a>as_diffnet</span>
-<span id="cb1-17"><a href="#cb1-17" tabindex="-1"></a>as_graphAM</span>
-<span id="cb1-18"><a href="#cb1-18" tabindex="-1"></a>as_hypergraph</span>
-<span id="cb1-19"><a href="#cb1-19" tabindex="-1"></a>as_igraph           <span class="sc">*</span>         <span class="er">*</span></span>
-<span id="cb1-20"><a href="#cb1-20" tabindex="-1"></a>as_network          <span class="sc">*</span>         <span class="er">*</span></span>
-<span id="cb1-21"><a href="#cb1-21" tabindex="-1"></a>as_tidygraph        <span class="sc">*</span>         <span class="er">*</span></span></code></pre><p></p></div>
+<span id="cb1-12"><a href="#cb1-12" tabindex="-1"></a>as_igraph              <span class="sc">*</span>       <span class="er">*</span>                <span class="er">*</span>              <span class="er">*</span>     <span class="er">*</span></span>
+<span id="cb1-13"><a href="#cb1-13" tabindex="-1"></a>as_netdiffuser</span>
+<span id="cb1-14"><a href="#cb1-14" tabindex="-1"></a>as_network             <span class="sc">*</span>       <span class="er">*</span>                <span class="er">*</span>              <span class="er">*</span>     <span class="er">*</span></span>
+<span id="cb1-15"><a href="#cb1-15" tabindex="-1"></a>as_networkDynamic                                              <span class="sc">*</span></span>
+<span id="cb1-16"><a href="#cb1-16" tabindex="-1"></a>as_tidygraph           <span class="sc">*</span>       <span class="er">*</span>                <span class="er">*</span>              <span class="er">*</span>     <span class="er">*</span></span>
+<span id="cb1-17"><a href="#cb1-17" tabindex="-1"></a>                  sienadata stocnet tbl_graph</span>
+<span id="cb1-18"><a href="#cb1-18" tabindex="-1"></a>as_graphAM</span>
+<span id="cb1-19"><a href="#cb1-19" tabindex="-1"></a>as_hypergraph</span>
+<span id="cb1-20"><a href="#cb1-20" tabindex="-1"></a>as_igraph                 <span class="sc">*</span>       <span class="er">*</span>         <span class="er">*</span></span>
+<span id="cb1-21"><a href="#cb1-21" tabindex="-1"></a>as_netdiffuser                    <span class="sc">*</span></span>
+<span id="cb1-22"><a href="#cb1-22" tabindex="-1"></a>as_network                <span class="sc">*</span>       <span class="er">*</span>         <span class="er">*</span></span>
+<span id="cb1-23"><a href="#cb1-23" tabindex="-1"></a>as_networkDynamic                 <span class="sc">*</span></span>
+<span id="cb1-24"><a href="#cb1-24" tabindex="-1"></a>as_tidygraph              <span class="sc">*</span>       <span class="er">*</span>         <span class="er">*</span></span></code></pre><p></p></div>
     </div>
     <div id="hypergraphs">
     <h2>Hypergraphs</h2>
@@ -219,9 +238,9 @@ hyperedges, of which a 'stocnet' object holds the most
 <span class="r-out co"><span class="r-pr">#&gt;</span> B 1 0 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> C 1 1 0</span>
 <span class="r-in"><span><span class="fu">as_igraph</span><span class="op">(</span><span class="va">test</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> IGRAPH 7dbd21d UN-B 6 5 -- </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> IGRAPH 42c33ba UN-B 6 5 -- </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> + attr: name (v/c), type (v/l)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> + edges from 7dbd21d (vertex names):</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> + edges from 42c33ba (vertex names):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] A--I B--G B--I C--G C--H</span>
 <span class="r-in"><span><span class="fu">as_tidygraph</span><span class="op">(</span><span class="va">test</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tbl_graph: 6 nodes and 5 edges</span></span>

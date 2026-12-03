@@ -17,7 +17,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="index.html">manynet</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.1</span>
       </span>
     </div>
 
@@ -226,7 +226,7 @@
 </li>
 <li>Lint: <code><a href="https://lintr.r-lib.org/reference/lint.html" class="external-link">lintr::lint_package()</a></code>
 </li>
-<li>Spell check: <code><a href="https://docs.ropensci.org/spelling//reference/spell_check_package.html" class="external-link">spelling::spell_check_package()</a></code>
+<li>Spell check: <code><a href="https://docs.ropensci.org/spelling/reference/spell_check_package.html" class="external-link">spelling::spell_check_package()</a></code>
 </li>
 <li>Code coverage: <code><a href="https://covr.r-lib.org/reference/package_coverage.html" class="external-link">covr::package_coverage()</a></code>
 </li>
@@ -248,7 +248,7 @@
 </tr><tr><td>
 <code>coerce_graph.R</code>, <code>coerce_list.R</code>, <code>coerce_matrix.R</code>
 </td>
-<td>the <code>as_*()</code> translation layer between representations (<code><a href="reference/coerce_graph.html">as_igraph()</a></code>, <code><a href="reference/coerce_graph.html">as_tidygraph()</a></code>, <code><a href="reference/coerce_graph.html">as_network()</a></code>, <code><a href="reference/coerce_matrix.html">as_matrix()</a></code>, <code><a href="reference/coerce_list.html">as_edgelist()</a></code>, <code><a href="reference/coerce_graph.html">as_diffnet()</a></code>, …), implemented as S3 methods dispatching on input class</td>
+<td>the <code>as_*()</code> translation layer between representations (<code><a href="reference/coerce_graph.html">as_igraph()</a></code>, <code><a href="reference/coerce_graph.html">as_tidygraph()</a></code>, <code><a href="reference/coerce_graph.html">as_network()</a></code>, <code><a href="reference/coerce_matrix.html">as_matrix()</a></code>, <code><a href="reference/coerce_list.html">as_edgelist()</a></code>, <code><a href="reference/coerce_graph.html">as_netdiffuser()</a></code>, …), implemented as S3 methods dispatching on input class</td>
 </tr><tr><td><code>coerce_stocnet.R</code></td>
 <td>the coercions into a <code>stocnet</code> (<code><a href="reference/coerce_stocnet.html">as_stocnet()</a></code>) and from it into the data of the modelling packages (<code><a href="reference/coerce_stocnet.html">as_siena()</a></code>, <code><a href="reference/coerce_stocnet.html">as_monan()</a></code>), and the internal readers of mobility data (<code>.person_places()</code>)</td>
 </tr><tr><td><code>class_*.R</code></td>
@@ -436,6 +436,7 @@
 <p>Keep every bullet to one line of fewer than 81 characters ideally (a few more or less is fine). If a bullet wraps, it holds too much: shorten it, or split it into a lead bullet and sub-bullets. Each bullet stands on its own, and states what changed, not why or how unless there is space for context. Explanation belongs in the function documentation or the vignettes.</p>
 <p>Where several bullets describe parallel changes, reuse the sentence structure, so that a reader sees the parallelism at a glance. Use one word for one thing throughout a version’s entries, rather than varying the wording for effect.</p>
 <p>If a cited GitHub issue was <strong>not</strong> authored by @jhollway, thank the author with an <code>@</code>-tag in the bullet. Cluster related changes (e.g. several fixes to the same function, or sub-points of one feature) as indented sub-bullets under a lead bullet, to improve readability. Where several changes concern one function, lead with an <code>Improved ...</code> bullet that names the function, and put the individual <code>Fixed ...</code>/<code>Added ...</code> points beneath it, so the cluster groups by function rather than by change type. Under an <code>Improved ...</code> lead bullet, do not name the function again in the sub-bullets, since the lead bullet already carries it. Sub-bullets indent by two spaces, and nest at most one level further (four spaces). A sub-bullet does not need a verb: it can state the consequence, the previous behaviour, or an example call. The more entries a version holds, the more this structure matters, so group first and only then write the bullets.</p>
+<p>A function leads at most one bullet in a version, across all of its headings. Before you add a bullet, search the version’s entries for the function’s name: where the function already leads a bullet, or is named in another lead’s sub-bullet, merge the changes under one <code>Improved ...</code> lead. For example, two bullets that each begin “Fixed <code><a href="reference/modif_layers.html">to_layer()</a></code>” become one bullet that begins “Improved <code><a href="reference/modif_layers.html">to_layer()</a></code>”, with two <code>Fixed ...</code> sub-bullets.</p>
 </div>
 </div>
 <div class="section level2">

@@ -24,7 +24,7 @@ wherever possible and update your scripts accordingly."><meta property="og:image
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">manynet</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.1</span>
       </span>
     </div>
 
@@ -456,7 +456,9 @@ wherever possible and update your scripts accordingly.</p>
 <span>  over <span class="op">=</span> <span class="st">"layer"</span></span>
 <span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu">network_tie_attributes</span><span class="op">(</span><span class="va">.data</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">network_tie_attributes</span><span class="op">(</span><span class="va">.data</span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu">as_diffnet</span><span class="op">(</span><span class="va">.data</span>, twomode <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div id="arguments">
@@ -679,6 +681,9 @@ This name gives a warning from 2.6.0.</p></li>
 <li><p><code>network_tie_attributes()</code>: Superseded by <code><a href="member_names.html">net_tie_attributes()</a></code> on 2026-11-15,
 since migraph 1.7.2 still calls it.
 This name is removed in 2.6.0.</p></li>
+<li><p><code>as_diffnet()</code>: Deprecated on 2026-12-02.
+Renamed after the package rather than its class, as <code><a href="coerce_graph.html">as_tidygraph()</a></code> is,
+since <code>{netdiffuseR}</code> exports an <code>as_diffnet()</code> of its own.</p></li>
 </ul></div>
     <div id="the-mnet-class">
     <h2>The 'mnet' class</h2>

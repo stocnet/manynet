@@ -9,11 +9,13 @@ primary: whether the pupils knew each other from primary school.
 This is a time-invariant baseline relation and recorded at wave 1 only.
 
 
-Four fixed nodal attributes are included:
+Five fixed nodal attributes are included:
 sex: female or male
 age: age at wave 1, in years
 ethnicity: Dutch or non-Dutch
 religion: religion of the father, one of Christian, none, other
+advice: the school advice for the level of secondary education,
+from 4 (low) to 8 (high)
 
 
 Two further attributes change over the waves, and are held as nodal
@@ -41,7 +43,7 @@ not measured at wave 1 and so NA there
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">manynet</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.1</span>
       </span>
     </div>
 
@@ -121,10 +123,12 @@ joint dynamics of network selection and behavioural influence.</p>
 <p>Two layers of tie are recorded:</p><ul><li><p><em>friends</em>: friendship nominations, at each of the four waves</p></li>
 <li><p><em>primary</em>: whether the pupils knew each other from primary school.
 This is a time-invariant baseline relation and recorded at wave 1 only.</p></li>
-</ul><p>Four fixed nodal attributes are included:</p><ul><li><p><em>sex</em>: <code>female</code> or <code>male</code></p></li>
+</ul><p>Five fixed nodal attributes are included:</p><ul><li><p><em>sex</em>: <code>female</code> or <code>male</code></p></li>
 <li><p><em>age</em>: age at wave 1, in years</p></li>
 <li><p><em>ethnicity</em>: <code>Dutch</code> or <code>non-Dutch</code></p></li>
 <li><p><em>religion</em>: religion of the father, one of <code>Christian</code>, <code>none</code>, <code>other</code></p></li>
+<li><p><em>advice</em>: the school advice for the level of secondary education,
+from 4 (low) to 8 (high)</p></li>
 </ul><p>Two further attributes change over the waves, and are held as nodal
 changes for waves 2 to 4:</p><ul><li><p><em>delinquency</em>: self-reported delinquent behaviour,
 measured at all four waves</p></li>
@@ -143,13 +147,13 @@ not measured at wave 1 and so <code>NA</code> there</p></li>
 <span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="co">#&gt; friendship arcs and 86 primary arcs over 4 waves</span></span>
 <span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="co">#&gt;</span></span>
 <span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a><span class="co">#&gt; -- Nodes</span></span>
-<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a><span class="co">#&gt; # A tibble: 26 x 7</span></span>
-<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a><span class="co">#&gt;   label sex      age ethnicity religion delinquency alcohol</span></span>
-<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a><span class="co">#&gt;   &lt;chr&gt; &lt;chr&gt;  &lt;int&gt; &lt;chr&gt;     &lt;chr&gt;          &lt;int&gt;   &lt;dbl&gt;</span></span>
-<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a><span class="co">#&gt; 1 a01   female    12 Dutch     none               2      NA</span></span>
-<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a><span class="co">#&gt; 2 a02   female    12 Dutch     none               1      NA</span></span>
-<span id="cb1-11"><a href="#cb1-11" tabindex="-1"></a><span class="co">#&gt; 3 a03   female    12 non-Dutch other              2      NA</span></span>
-<span id="cb1-12"><a href="#cb1-12" tabindex="-1"></a><span class="co">#&gt; 4 a04   male      12 Dutch     none               2      NA</span></span>
+<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a><span class="co">#&gt; # A tibble: 26 x 8</span></span>
+<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a><span class="co">#&gt;   label sex      age ethnicity religion advice delinquency alcohol</span></span>
+<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a><span class="co">#&gt;   &lt;chr&gt; &lt;chr&gt;  &lt;int&gt; &lt;chr&gt;     &lt;chr&gt;     &lt;int&gt;       &lt;int&gt;   &lt;dbl&gt;</span></span>
+<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a><span class="co">#&gt; 1 a01   female    12 Dutch     none          5           2      NA</span></span>
+<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a><span class="co">#&gt; 2 a02   female    12 Dutch     none          7           1      NA</span></span>
+<span id="cb1-11"><a href="#cb1-11" tabindex="-1"></a><span class="co">#&gt; 3 a03   female    12 non-Dutch other         6           2      NA</span></span>
+<span id="cb1-12"><a href="#cb1-12" tabindex="-1"></a><span class="co">#&gt; 4 a04   male      12 Dutch     none          6           2      NA</span></span>
 <span id="cb1-13"><a href="#cb1-13" tabindex="-1"></a><span class="co">#&gt; # i 22 more rows</span></span>
 <span id="cb1-14"><a href="#cb1-14" tabindex="-1"></a><span class="co">#&gt;</span></span>
 <span id="cb1-15"><a href="#cb1-15" tabindex="-1"></a><span class="co">#&gt; -- Changes</span></span>

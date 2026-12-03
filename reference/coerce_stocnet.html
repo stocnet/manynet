@@ -30,7 +30,7 @@ kinds of information than others."><meta property="og:image" content="https://st
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">manynet</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.0</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.1</span>
       </span>
     </div>
 
@@ -219,6 +219,21 @@ The defaults are the first and the last time of the network.</p></dd>
 <code>as_siena()</code> a 'sienadata' object of <code>{RSiena}</code>
 (the data object for <code><a href="https://rdrr.io/pkg/RSiena/man/siena.html" class="external-link">RSiena::siena07()</a></code>, not one dependent variable),
 and <code>as_monan()</code> a 'processState.monan' object.</p>
+    </div>
+    <div id="dynamic-networks">
+    <h2>Dynamic networks</h2>
+
+
+<p><code>as_stocnet()</code> reads a <code>{networkDynamic}</code> 'networkDynamic' object
+and a <code>{netdiffuseR}</code> 'diffnet' object.
+Each spell of an edge in a 'networkDynamic' becomes a tie with a 'begin'
+and an 'end', the spells of each vertex become changes to 'active',
+and its timed vertex attributes become changes to those attributes.
+The graph of each period in a 'diffnet' becomes the ties recorded at that
+period (or, where the graph does not change, ties recorded once),
+and the time of adoption of each node becomes a change to 'diffusion',
+as <code><a href="make_play.html">play_diffusion()</a></code> records it.
+<code><a href="coerce_graph.html">as_networkDynamic()</a></code> and <code><a href="coerce_graph.html">as_netdiffuser()</a></code> coerce the other way.</p>
     </div>
     <div id="text">
     <h2>Text</h2>
