@@ -872,9 +872,13 @@ as_stocnet.diffnet <- function(.data, twomode = FALSE, ...) {
     for (a in colnames(dyn[[1]])) {
       vals <- vapply(dyn, function(d) d[[a]], dyn[[1]][[a]])
       vals <- matrix(vals, ncol = length(dyn))
-      changed <- cbind(TRUE, vals[, -1, drop = FALSE] !=
-                         vals[, -ncol(vals), drop = FALSE])
-      idx <- which(changed & !is.na(vals), arr.ind = TRUE)
+      now <- vals[, -1, drop = FALSE]
+      before <- vals[, -ncol(vals), drop = FALSE]
+      # A value that becomes missing, or stops being missing, changes too.
+      differs <- xor(is.na(now), is.na(before)) |
+        (!is.na(now) & !is.na(before) & now != before)
+      changed <- cbind(TRUE, differs)
+      idx <- which(changed, arr.ind = TRUE)
       if (nrow(idx) == 0) next
       rows <- data.frame(time = meta$pers[idx[, 2]], node = idx[, 1],
                          value = vals[idx])

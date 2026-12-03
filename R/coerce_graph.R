@@ -1299,8 +1299,18 @@ as_netdiffuser.stocnet <- function(.data, twomode = FALSE) {
   if (any(toa != round(toa), na.rm = TRUE))
     snet_abort("A 'diffnet' counts time in whole periods, so the times of adoption must be integers.")
   ties <- .data$ties
-  t0 <- min(c(toa, if ("time" %in% names(ties)) ties$time), na.rm = TRUE)
-  t1 <- max(c(toa, if ("time" %in% names(ties)) ties$time), na.rm = TRUE)
+  # A tie that begins and has no end lasts to the end of the network.
+  if ("begin" %in% names(ties) && !"end" %in% names(ties)) ties$end <- NA
+  # The periods cover the adoptions and every moment a tie is held: a wave of
+  # a panel, or the first and last whole periods within an interval.
+  bounds <- if ("time" %in% names(ties)) ties$time else
+    if ("begin" %in% names(ties)) c(ceiling(ties$begin), ceiling(ties$end) - 1)
+  bounds <- bounds[is.finite(bounds)]
+  t0 <- min(c(toa, bounds), na.rm = TRUE)
+  t1 <- max(c(toa, bounds), na.rm = TRUE)
+  if (t0 == t1)
+    snet_abort(c("A 'diffnet' holds at least two periods, but this network has one.",
+                 "i" = "Record the adoptions or the ties at more than one moment."))
   # The ties of each period: a panel carries each wave forward until the next,
   # and a tie with an interval is held where the period falls within it.
   at <- function(p) {

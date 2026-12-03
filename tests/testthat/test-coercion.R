@@ -111,6 +111,31 @@ test_that("stocnet <-> diffnet keeps the graphs and times of adoption", {
   expect_identical(as.integer(old$toa), as.integer(dn$toa))
 })
 
+test_that("as_netdiffuser holds every period of an interval network", {
+  skip_if_not_installed("netdiffuseR")
+  x <- make_stocnet(info = list(directed = FALSE),
+    ties = dplyr::tibble(from = c(1L, 2L), to = c(2L, 3L),
+                         begin = c(1, 3), end = c(2, 5)),
+    nodes = dplyr::tibble(label = c("a", "b", "c")))
+  x$changes <- dplyr::tibble(time = 1, node = 1L, var = "diffusion", value = list("I"))
+  d <- as_netdiffuser(x)
+  expect_equal(as.numeric(d$meta$pers), 1:4)
+  expect_equal(sum(as.matrix(d$graph[[4]])), 2)
+  # a tie that begins and has no end is held to the last period
+  x$ties$end <- NULL
+  d <- as_netdiffuser(x)
+  expect_equal(sum(as.matrix(d$graph[[length(d$graph)]])), 4)
+  # a value that stops being missing is a change too
+  set.seed(1)
+  dn <- netdiffuseR::rdiffnet(n = 5, t = 3, seed.graph = "small-world",
+                              seed.p.adopt = .2)
+  dn[["att"]] <- list(data.frame(att = c(NA, 1, 1, 1, 1)),
+                      data.frame(att = c(5, 1, 1, 1, 1)),
+                      data.frame(att = c(6, 1, 1, 1, 1)))
+  ch <- as_stocnet(dn)$changes
+  expect_equal(unlist(ch$value[ch$var == "att"]), c(5, 6))
+})
+
 test_that("two-mode stocnet <-> network round-trip retains ties and attributes", {
   # A two-mode network with a tie attribute (date/wave) including a repeated
   # dyad across waves, which requires a multi-edge bipartite network.
