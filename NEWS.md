@@ -4,6 +4,7 @@
 
 - Added `{netdiffuseR}` to `Enhances` for `as_netdiffuser()`
 - Fixed the release workflow to tag the Version in `DESCRIPTION`, not a patch
+- Removed the unused `RSPM` variable from the workflows
 - Updated CONTRIBUTING so that a function leads one NEWS bullet per version
 
 ## Making
