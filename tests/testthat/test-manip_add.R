@@ -99,6 +99,17 @@ test_that("join_ties adds a layer to a stocnet, with its values and waves", {
   expect_error(join_ties(joined, distance, "distance"), "already has a layer")
 })
 
+test_that("join_ties names the new layer after attr_name", {
+  a <- make_stocnet(info = list(directed = TRUE),
+                    ties = dplyr::tibble(from = 1L, to = 2L),
+                    nodes = dplyr::tibble(label = c("p", "q")))
+  b <- make_stocnet(info = list(directed = TRUE, layers = "source"),
+                    ties = dplyr::tibble(from = 2L, to = 1L, layer = "source"),
+                    nodes = dplyr::tibble(label = c("p", "q")))
+  expect_equal(sort(unique(join_ties(a, b, "distance")$ties$layer)), c("a", "distance"))
+  expect_error(join_ties(a, ison_algebra, "algebra"), "layers")
+})
+
 test_that("mutate_ties and filter_ties works", {
   orig <- ison_southern_women |> mutate_ties(year = 1:89)
   filt <- orig |> filter_ties(year > 5)

@@ -662,6 +662,18 @@ join_ties.stocnet <- function(.data, object2, attr_name) {
     as_stocnet(object2, over = "time") else as_stocnet(object2)
   if(attr_name %in% .get_layers(.data, character(0)))
     snet_abort("The network already has a layer called {.val {attr_name}}.")
+  # The new ties become one layer, named `attr_name`, so a layer they already
+  # have takes that name, and ties of several layers are refused.
+  if(!is.null(new$ties[["layer"]])){
+    had <- unique(stats::na.omit(as.character(new$ties$layer)))
+    if(length(had) > 1)
+      snet_abort(c("These ties hold {length(had)} layers, but {.fn join_ties} adds one.",
+                   i = "Choose one first, for example with {.fn to_layer}."))
+    new$ties$layer <- NULL
+    new$info$layers <- NULL
+    for(field in c("directed", "observation", "update"))
+      if(!is.null(new$info[[field]])) new$info[[field]] <- unname(new$info[[field]])[1]
+  }
   # The new ties are on the nodes of the network, so they are matched by label
   # where both have labels, and by position otherwise.
   if(!(is_labelled(.data) && is_labelled(new))){
