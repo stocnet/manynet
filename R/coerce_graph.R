@@ -309,8 +309,10 @@ as_igraph.network <- function(.data,
     to <- pmax(ties$from, ties$to)
   }
   # Two reports of one tie are two ties, as are two pieces of gossip
-  # about different nodes, so 'by' and 'about' distinguish ties too.
-  extra <- lapply(intersect(c("layer", "time", "by", "about"), names(ties)),
+  # about different nodes, so 'by' and 'about' distinguish ties too, and two
+  # spells of one tie are two ties, so 'begin' and 'end' do as well.
+  extra <- lapply(intersect(c("layer", "time", "begin", "end", "by", "about"),
+                            names(ties)),
                   function(col) as.character(ties[[col]]))
   do.call(paste, c(list(from, to), extra, list(sep = "\r")))
 }
@@ -1367,18 +1369,29 @@ as_networkDynamic.networkDynamic <- function(.data, twomode = FALSE) .data
 #' @export
 as_networkDynamic.stocnet <- function(.data, twomode = FALSE) {
   snet_requires("networkDynamic")
+  # `as_network()` sorts the nodes of a two-mode network by mode, so they are
+  # sorted here first, before the changes are read by the nodes' positions.
+  second <- if (is_twomode(.data)) as.logical(node_is_mode(.data)) else NULL
+  if (is.unsorted(second)) .data <- arrange_nodes(.data, !!second)
   ties <- .data$ties
   upd <- .data$info$update
+  # A tie that begins and has no end lasts to the end of the network.
+  if (!is.null(ties) && "begin" %in% names(ties) && !"end" %in% names(ties))
+    ties$end <- NA
+  # Every moment, of a tie or of a change, is put on one scale of numbers,
+  # so that the same moment has the same number wherever it is recorded.
+  spell_time <- .spell_scale(ties$time, ties$begin, ties$end,
+                             .data$changes$time)
   if (!is.null(ties) && "time" %in% names(ties) && !all(c("begin", "end") %in% names(ties))) {
     if (any(upd == "increment"))
       snet_unavailable("Coercing a network that records increments to a",
                        "'networkDynamic' is not yet available.")
     # A panel restates its ties at each wave, so each tie is active from its
     # wave until the next one. The last wave lasts as long as the one before.
-    waves <- sort(unique(.spell_time(ties$time)))
+    waves <- sort(unique(spell_time(ties$time)))
     gap <- if (length(waves) > 1) min(diff(waves)) else 1
     nxt <- c(waves[-1], waves[length(waves)] + gap)
-    ties$begin <- .spell_time(ties$time)
+    ties$begin <- spell_time(ties$time)
     ties$end <- nxt[match(ties$begin, waves)]
     ties$time <- NULL
     # `{networkDynamic}` records the waves of a panel as its observation
@@ -1387,8 +1400,8 @@ as_networkDynamic.stocnet <- function(.data, twomode = FALSE) {
   } else observations <- NULL
   timed <- !is.null(ties) && all(c("begin", "end") %in% names(ties))
   if (timed) {
-    ties$begin <- .spell_time(ties$begin)
-    ties$end <- .spell_time(ties$end)
+    ties$begin <- spell_time(ties$begin)
+    ties$end <- spell_time(ties$end)
     ties$end[is.na(ties$end)] <- Inf
     # Each tie becomes one edge, active over each of the spells it is held in.
     keys <- setdiff(names(ties), c("begin", "end"))
@@ -1402,6 +1415,9 @@ as_networkDynamic.stocnet <- function(.data, twomode = FALSE) {
   # so these are not written as attributes that hold throughout.
   ch <- .data$changes
   initial <- NULL
+  # Whether each node is active at the start, which its changes then change.
+  baseline <- if ("active" %in% names(.data$nodes))
+    as.logical(.data$nodes$active) else NULL
   if (!is.null(ch) && !is.null(.data$nodes)) {
     # A node column that changes holds its value until the first change,
     # so that value becomes the first spell of the timed attribute.
@@ -1410,8 +1426,10 @@ as_networkDynamic.stocnet <- function(.data, twomode = FALSE) {
     # attribute, so that it is still there when the network is read back.
     held <- held[vapply(.data$nodes[held], function(x) any(!is.na(x)), logical(1))]
     initial <- .data$nodes[held]
-    .data$nodes <- .data$nodes[setdiff(names(.data$nodes), c(held, "active"))]
+    .data$nodes <- .data$nodes[setdiff(names(.data$nodes), held)]
   }
+  if (!is.null(baseline))
+    .data$nodes <- .data$nodes[setdiff(names(.data$nodes), "active")]
   # The changes are written as spells below, rather than as the network
   # attribute that `as_network()` would otherwise keep them in.
   .data$changes <- NULL
@@ -1433,31 +1451,38 @@ as_networkDynamic.stocnet <- function(.data, twomode = FALSE) {
     }
     out <- network::delete.edge.attribute(out, ".edge")
   }
-  # Changes to 'active' become the spells of each vertex,
-  # and changes to any other variable become timed vertex attributes.
-  if (!is.null(ch) && nrow(ch) > 0) {
-    ch$time <- .spell_time(ch$time)
-    act <- ch[ch$var == "active", ]
-    for (v in unique(act$node)) {
-      a <- act[act$node == v, ]
-      a <- a[order(a$time), ]
-      on <- as.logical(vapply(a$value, function(x) as.character(x)[1], ""))
-      # Walk through the changes in order: a spell starts where the node
-      # becomes active and ends where it next becomes inactive. A node first
-      # made inactive was active from the start.
-      starts <- ends <- numeric(0)
-      now <- if (isFALSE(on[1])) -Inf else NA
-      for (k in seq_along(on)) {
-        if (isTRUE(on[k]) && is.na(now)) now <- a$time[k]
-        if (isFALSE(on[k]) && !is.na(now)) {
-          starts <- c(starts, now); ends <- c(ends, a$time[k]); now <- NA
-        }
+  # The starting state and the changes to 'active' become the spells of each
+  # vertex, and changes to any other variable become timed vertex attributes.
+  if (!is.null(ch) && nrow(ch) > 0) ch$time <- spell_time(ch$time)
+  act <- if (!is.null(ch)) ch[ch$var == "active", ] else NULL
+  # A node without a starting state is active from the start.
+  start_on <- if (is.null(baseline)) rep(TRUE, net_nodes(.data)) else
+    ifelse(is.na(baseline), TRUE, baseline)
+  for (v in union(which(!start_on), unique(act$node))) {
+    a <- act[act$node == v, ]
+    a <- a[order(a$time), ]
+    on <- as.logical(vapply(a$value, function(x) as.character(x)[1], ""))
+    # Walk through the changes in order: a spell starts where the node
+    # becomes active and ends where it next becomes inactive.
+    starts <- ends <- numeric(0)
+    now <- if (start_on[v]) -Inf else NA
+    for (k in seq_along(on)) {
+      if (isTRUE(on[k]) && is.na(now)) now <- a$time[k]
+      if (isFALSE(on[k]) && !is.na(now)) {
+        starts <- c(starts, now); ends <- c(ends, a$time[k]); now <- NA
       }
-      if (!is.na(now)) { starts <- c(starts, now); ends <- c(ends, Inf) }
-      for (k in seq_along(starts))
-        out <- networkDynamic::activate.vertices(out, onset = starts[k],
-                                                 terminus = ends[k], v = v)
     }
+    if (!is.na(now)) { starts <- c(starts, now); ends <- c(ends, Inf) }
+    # A node that is never active is given a spell of no length,
+    # since a vertex without any spell is active throughout.
+    if (!length(starts))
+      out <- networkDynamic::deactivate.vertices(out, onset = -Inf,
+                                                 terminus = Inf, v = v)
+    for (k in seq_along(starts))
+      out <- networkDynamic::activate.vertices(out, onset = starts[k],
+                                               terminus = ends[k], v = v)
+  }
+  if (!is.null(ch) && nrow(ch) > 0) {
     other <- ch[ch$var != "active", ]
     for (v in names(initial)) {
       start <- dplyr::tibble(time = -Inf, node = seq_len(nrow(initial)),
@@ -1468,7 +1493,9 @@ as_networkDynamic.stocnet <- function(.data, twomode = FALSE) {
       o <- other[other$var == var, ]
       o <- o[order(o$node, o$time), ]
       nxt <- stats::ave(o$time, o$node, FUN = function(t) c(t[-1], Inf))
-      for (k in seq_len(nrow(o)))
+      # A value that becomes missing ends the spell before it, with no spell
+      # of its own, which is how `{networkDynamic}` records a gap.
+      for (k in seq_len(nrow(o))[!vapply(o$value, function(x) all(is.na(x)), logical(1))])
         out <- networkDynamic::activate.vertex.attribute(
           out, prefix = var, value = o$value[[k]],
           onset = o$time[k], terminus = nxt[k], v = o$node[k])
@@ -1492,10 +1519,16 @@ as_networkDynamic.stocnet <- function(.data, twomode = FALSE) {
 }
 
 # `{networkDynamic}` counts time as a number, so dates become numbers too
-# and anything else, such as named waves, is numbered in order.
-.spell_time <- function(x) {
-  if (is.numeric(x)) return(as.numeric(x))
-  if (inherits(x, c("Date", "POSIXt"))) return(as.numeric(x))
-  match(x, sort(unique(x)))
+# and anything else, such as named waves, is numbered in order. The numbers
+# come from all the moments given, so that one moment has one number in each.
+# This returns the function that turns a moment into its number.
+.spell_scale <- function(...) {
+  moments <- Filter(Negate(is.null), list(...))
+  numeric_like <- function(x) is.numeric(x) || is.logical(x) ||
+    inherits(x, c("Date", "POSIXt"))
+  if (all(vapply(moments, numeric_like, logical(1))))
+    return(function(x) as.numeric(x))
+  named <- sort(unique(stats::na.omit(unlist(lapply(moments, as.character)))))
+  function(x) as.numeric(match(as.character(x), named))
 }
 

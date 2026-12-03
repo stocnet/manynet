@@ -92,6 +92,64 @@ test_that("stocnet <-> networkDynamic keeps spells, panels, and changes", {
   expect_equal(net_ties(static), net_ties(ison_adolescents), ignore_attr = TRUE)
 })
 
+test_that("as_networkDynamic keeps the moments and activity of every node", {
+  skip_if_not_installed("networkDynamic")
+  # a tie that begins and has no end is active from its beginning only
+  open <- make_stocnet(info = list(directed = TRUE),
+    ties = dplyr::tibble(from = 1L, to = 2L, begin = 3),
+    nodes = dplyr::tibble(label = c("a", "b")))
+  y <- as_networkDynamic(open)
+  expect_false(networkDynamic::is.active(y, at = 1, e = 1))
+  expect_true(networkDynamic::is.active(y, at = 4, e = 1))
+  # named moments are numbered on one scale, so spells keep their length
+  named <- make_stocnet(info = list(directed = TRUE),
+    ties = dplyr::tibble(from = c(1L, 2L), to = c(2L, 1L),
+                         begin = c("wave1", "wave2"), end = c("wave2", "wave3")),
+    nodes = dplyr::tibble(label = c("a", "b")))
+  s <- networkDynamic::get.edge.activity(as_networkDynamic(named), as.spellList = TRUE)
+  expect_equal(s$terminus - s$onset, c(1, 1))
+  # a node inactive from the start stays inactive
+  idle <- make_stocnet(info = list(directed = TRUE),
+    nodes = dplyr::tibble(label = c("a", "b"), active = c(TRUE, FALSE),
+                          score = c(1, 2)),
+    ties = dplyr::tibble(from = 1L, to = 2L, time = 1L))
+  idle$changes <- dplyr::tibble(time = 2L, node = 1L, var = "score", value = list(5))
+  expect_false(networkDynamic::is.active(as_networkDynamic(idle), at = 1, v = 2))
+  # the changes of a two-mode network stay with their nodes after sorting
+  tm <- make_stocnet(info = list(directed = FALSE, modes = c("people", "events")),
+    nodes = dplyr::tibble(label = c("p1", "e1", "p2"),
+                          mode = c("people", "events", "people")),
+    ties = dplyr::tibble(from = c(1L, 3L), to = c(2L, 2L)))
+  tm$changes <- dplyr::tibble(time = 2, node = 2L, var = "active", value = list(FALSE))
+  y <- as_networkDynamic(tm)
+  sp <- networkDynamic::get.vertex.activity(y, as.spellList = TRUE)
+  expect_equal(network::get.vertex.attribute(y, "vertex.names")[
+    sp$vertex.id[is.finite(sp$terminus)]], "e1")
+  # two spells of an undirected tie come back as two ties, not four
+  spells <- make_stocnet(info = list(directed = c(a = FALSE, b = TRUE), layers = c("a", "b")),
+    ties = dplyr::tibble(from = c(1L, 1L, 1L), to = c(2L, 2L, 2L), layer = c("a", "a", "b"),
+                         begin = c(1, 3, 1), end = c(2, 4, 2)),
+    nodes = dplyr::tibble(label = c("p", "q")))
+  expect_equal(sum(as_stocnet(as_networkDynamic(spells))$ties$layer == "a"), 2)
+})
+
+test_that("as_stocnet.networkDynamic keeps when vertices and attributes start and end", {
+  skip_if_not_installed("networkDynamic")
+  late <- networkDynamic::networkDynamic(
+    edge.spells = data.frame(onset = 1, terminus = 2, tail = 1, head = 2),
+    vertex.spells = data.frame(onset = c(0, 1), terminus = c(6, 6), vertex.id = 1:2),
+    verbose = FALSE)
+  expect_false(.node_state(as_stocnet(late), "active", c(0, 1), TRUE)[2, 1])
+  g <- networkDynamic::networkDynamic(base.net = network::network.initialize(2),
+                                      verbose = FALSE)
+  g <- networkDynamic::activate.vertex.attribute(g, "x", 1, onset = 1, terminus = 2, v = 1)
+  g <- networkDynamic::activate.vertex.attribute(g, "x", 2, onset = 4, terminus = 5, v = 1)
+  ch <- as_stocnet(g)$changes
+  ch <- ch[ch$var == "x", ]
+  expect_equal(ch$time, c(1, 2, 4, 5))
+  expect_equal(unlist(ch$value), c(1, NA, 2, NA))
+})
+
 test_that("stocnet <-> diffnet keeps the graphs and times of adoption", {
   skip_if_not_installed("netdiffuseR")
   set.seed(1)

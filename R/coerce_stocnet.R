@@ -754,7 +754,10 @@ as_stocnet.networkDynamic <- function(.data, twomode = FALSE, ...) {
     # as `as_stocnet.network()` does.
     collapsed <- .collapse_layers(ties, .data$gal$layer_directed,
                                   isTRUE(.data$gal$directed))
-    if (!is.null(collapsed)) ties <- collapsed$ties
+    if (!is.null(collapsed)) {
+      ties <- collapsed$ties
+      out$info$directed <- collapsed$directed
+    }
     # An undirected network holds each tie once, from the lower index to the
     # higher, as the rest of `{manynet}` does.
     if (!is_directed(out)) {
@@ -766,6 +769,14 @@ as_stocnet.networkDynamic <- function(.data, twomode = FALSE, ...) {
   # The spells of a vertex become changes to its 'active' status:
   # it becomes active at the start of each spell and inactive at the end.
   if ("active" %in% vattr) {
+    # A vertex is active at the start where one of its spells has no
+    # beginning, or where it has no spells at all, as `{networkDynamic}` holds.
+    raw <- network::get.vertex.attribute(.data, "active", unlist = FALSE)
+    start_on <- vapply(raw, function(m) {
+      if (is.null(m) || !is.matrix(m)) return(TRUE)
+      any(m[, 1] == -Inf & m[, 2] > m[, 1])
+    }, logical(1))
+    if (!all(start_on)) out <- .set_node_column(out, "active", start_on)
     vspells <- networkDynamic::get.vertex.activity(.data, as.spellList = TRUE)
     vspells$onset[vspells$onset.censored] <- -Inf
     vspells$terminus[vspells$terminus.censored] <- Inf
@@ -778,14 +789,17 @@ as_stocnet.networkDynamic <- function(.data, twomode = FALSE, ...) {
     out <- .append_changes(out, active, "active")
   }
   # A timed vertex attribute becomes changes to that attribute,
-  # one at the start of each of its spells.
+  # one at the start of each of its spells, and a change to a missing value
+  # at the end of a spell that no other spell follows straight away.
   for (a in tea_v) {
     held <- network::get.vertex.attribute(.data, a, unlist = FALSE)
     rows <- lapply(seq_along(held), function(v) {
       tea <- held[[v]]
       if (is.null(tea) || length(tea) < 2 || all(is.na(tea[[2]]))) return(NULL)
-      data.frame(time = tea[[2]][, 1], node = v,
-                 value = I(as.list(tea[[1]])))
+      spells <- tea[[2]]
+      gaps <- spells[, 2][is.finite(spells[, 2]) & !spells[, 2] %in% spells[, 1]]
+      data.frame(time = c(spells[, 1], gaps), node = v,
+                 value = I(c(as.list(tea[[1]]), as.list(rep(NA, length(gaps))))))
     })
     rows <- do.call(rbind, rows)
     var <- sub("\\.active$", "", a)
