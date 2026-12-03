@@ -565,3 +565,34 @@ test_that("write_geojson and read_geojson are compatible", {
   expect_false("altitude" %in% names(back$nodes))
   expect_error(write_geojson(create_ring(5), file), "spatial")
 })
+
+test_that("write_pajek puts the first mode first in a two-mode network with layers", {
+  x <- make_stocnet(info = list(directed = FALSE, modes = c("people", "events"),
+                                layers = c("met", "wrote")),
+    nodes = dplyr::tibble(label = c("p1", "e1", "p2", "e2"),
+                          mode = c("people", "events", "people", "events")),
+    ties = dplyr::tibble(from = c(1L, 3L, 1L), to = c(2L, 4L, 4L),
+                         layer = c("met", "met", "wrote")))
+  f <- tempfile(fileext = ".net")
+  on.exit(unlink(f))
+  write_pajek(x, filename = f)
+  expect_true("*Vertices 4 2" %in% readLines(f))
+  y <- read_pajek(f)
+  expect_true(is_twomode(y))
+  expect_equal(node_labels(y), c("p1", "p2", "e1", "e2"))
+  expect_equal(y$ties$layer, x$ties$layer)
+  # Each tie still joins the same two nodes, by label.
+  lab <- function(n) paste(node_labels(n)[n$ties$from], node_labels(n)[n$ties$to])
+  expect_equal(lab(y), lab(x))
+})
+
+test_that("read_dynetml restores integer and logical information", {
+  skip_if_not_installed("xml2")
+  x <- mutate_info(ison_adolescents, waves = 3L, centered = TRUE)
+  f <- tempfile(fileext = ".xml")
+  on.exit(unlink(f))
+  suppressWarnings(write_dynetml(x, filename = f))
+  info <- read_dynetml(f)$info
+  expect_identical(info$waves, 3L)
+  expect_identical(info$centered, TRUE)
+})

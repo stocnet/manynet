@@ -108,6 +108,11 @@ test_that("join_ties names the new layer after attr_name", {
                     nodes = dplyr::tibble(label = c("p", "q")))
   expect_equal(sort(unique(join_ties(a, b, "distance")$ties$layer)), c("a", "distance"))
   expect_error(join_ties(a, ison_algebra, "algebra"), "layers")
+  # Without attr_name, a named object names the layer.
+  other <- a
+  expect_equal(unique(join_ties(a, other)$ties$layer), c("a", "other"))
+  expect_error(join_ties(a, create_ring(2)), "attr_name")
+  expect_error(join_ties(a, other, 2), "one name")
 })
 
 test_that("mutate_ties and filter_ties works", {

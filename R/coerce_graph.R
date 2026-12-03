@@ -1226,6 +1226,8 @@ as_graphAM.matrix <- function(.data, twomode = NULL) {
                edgemode = ifelse(is_directed(.data), "directed", "undirected"))
 }
 
+# `{netdiffuseR}` is only enhanced, so the checks do not install it and
+# these methods are tested only where it is installed.
 # nocov start
 # Diffnet ####
 
@@ -1261,7 +1263,6 @@ as_netdiffuser.diff_model <- function(.data,
     }
 
 }
-# nocov end
 
 #' @export
 as_netdiffuser.default <- function(.data, twomode = FALSE) {
@@ -1351,6 +1352,7 @@ as_netdiffuser.stocnet <- function(.data, twomode = FALSE) {
                            name = .data$info$name %||% "Diffusion Network",
                            behavior = .data$info$behavior)
 }
+# nocov end
 
 # networkDynamic ####
 
@@ -1380,8 +1382,8 @@ as_networkDynamic.stocnet <- function(.data, twomode = FALSE) {
     ties$end <- NA
   # Every moment, of a tie or of a change, is put on one scale of numbers,
   # so that the same moment has the same number wherever it is recorded.
-  spell_time <- .spell_scale(ties$time, ties$begin, ties$end,
-                             .data$changes$time)
+  spell_time <- .spell_scale(ties[["time"]], ties[["begin"]], ties[["end"]],
+                             .data$changes[["time"]])
   if (!is.null(ties) && "time" %in% names(ties) && !all(c("begin", "end") %in% names(ties))) {
     if (any(upd == "increment"))
       snet_unavailable("Coercing a network that records increments to a",

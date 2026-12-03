@@ -845,6 +845,10 @@ as_stocnet.networkDynamic <- function(.data, twomode = FALSE, ...) {
 
 # netdiffuseR ####
 
+# `{netdiffuseR}` is only enhanced, so the checks do not install it and
+# this method is tested only where it is installed.
+# nocov start
+
 #' @export
 as_stocnet.diffnet <- function(.data, twomode = FALSE, ...) {
   meta <- .data$meta
@@ -906,6 +910,7 @@ as_stocnet.diffnet <- function(.data, twomode = FALSE, ...) {
   }
   out
 }
+# nocov end
 
 # RSiena ####
 
