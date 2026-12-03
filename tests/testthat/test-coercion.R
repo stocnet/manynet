@@ -1,7 +1,9 @@
 lossless_roundtrip <- function(obj, to_class) {
   from_class <- class(obj)[1]
-  if(to_class == "tbl_graph") to_class <- "tidygraph"
-  if(from_class == "tbl_graph") from_class <- "tidygraph"
+  if(to_class %in% names(manynet_class_functions))
+    to_class <- manynet_class_functions[[to_class]]
+  if(from_class %in% names(manynet_class_functions))
+    from_class <- manynet_class_functions[[from_class]]
   to_fun     <- get(paste0("as_", to_class))
   back_fun   <- get(paste0("as_", from_class))
   
@@ -47,6 +49,151 @@ test_that("stocnet <-> network round-trip retains multiplex/multi-wave ties", {
   expect_equal(nrow(back$ties), nrow(sn$ties))
   expect_equal(sort(back$ties$time), sort(sn$ties$time))
   expect_identical(as_matrix(sn), as_matrix(back))
+})
+
+test_that("a network with multiple edges coerces on to every other class", {
+  # `as_network()` writes each layer, wave, or sign of a dyad as an edge of
+  # its own, which a sociomatrix cannot hold.
+  for (x in list(irps_wwi, ison_lawfirm, ison_algebra, fict_marvel)) {
+    nw <- as_network(x)
+    expect_equal(net_ties(as_igraph(nw)), net_ties(x), ignore_attr = TRUE)
+    expect_equal(net_ties(as_tidygraph(nw)), net_ties(x), ignore_attr = TRUE)
+    expect_equal(is_multiplex(as_igraph(nw)), is_multiplex(x))
+    expect_equal(is_signed(as_igraph(nw)), is_signed(x))
+    expect_equal(nrow(as_edgelist(nw)), nrow(as_edgelist(x)))
+  }
+})
+
+test_that("stocnet <-> networkDynamic keeps spells, panels, and changes", {
+  skip_if_not_installed("networkDynamic")
+  nd <- networkDynamic::networkDynamic(
+    edge.spells = data.frame(onset = c(1, 3, 2, 0), terminus = c(2, 5, 4, 6),
+                             tail = c(1, 1, 2, 3), head = c(2, 2, 3, 4)),
+    vertex.spells = data.frame(onset = c(0, 1, 0, 0), terminus = c(6, 6, 3, 6),
+                               vertex.id = 1:4), verbose = FALSE)
+  sn <- as_stocnet(nd)
+  expect_true(all(c("begin", "end") %in% names(sn$ties)))
+  expect_equal(nrow(sn$ties), 4)
+  expect_true("active" %in% sn$changes$var)
+  back <- as_networkDynamic(sn)
+  expect_s3_class(back, "networkDynamic")
+  spells <- function(x) {
+    s <- networkDynamic::get.edge.activity(x, as.spellList = TRUE)[1:4]
+    s[order(s$tail, s$head, s$onset), ]
+  }
+  expect_equal(spells(back), spells(nd), ignore_attr = TRUE)
+  # A panel is held as observation spells, and comes back as waves.
+  panel <- as_stocnet(as_networkDynamic(ison_classmates))
+  expect_equal(table(panel$ties$layer, panel$ties$time),
+               table(ison_classmates$ties$layer, ison_classmates$ties$time))
+  # A network with no time comes back without any.
+  static <- as_stocnet(as_networkDynamic(ison_adolescents))
+  expect_false(any(c("begin", "end", "time") %in% names(static$ties)))
+  expect_equal(net_ties(static), net_ties(ison_adolescents), ignore_attr = TRUE)
+})
+
+test_that("as_networkDynamic keeps the moments and activity of every node", {
+  skip_if_not_installed("networkDynamic")
+  # a tie that begins and has no end is active from its beginning only
+  open <- make_stocnet(info = list(directed = TRUE),
+    ties = dplyr::tibble(from = 1L, to = 2L, begin = 3),
+    nodes = dplyr::tibble(label = c("a", "b")))
+  y <- as_networkDynamic(open)
+  expect_false(networkDynamic::is.active(y, at = 1, e = 1))
+  expect_true(networkDynamic::is.active(y, at = 4, e = 1))
+  # named moments are numbered on one scale, so spells keep their length
+  named <- make_stocnet(info = list(directed = TRUE),
+    ties = dplyr::tibble(from = c(1L, 2L), to = c(2L, 1L),
+                         begin = c("wave1", "wave2"), end = c("wave2", "wave3")),
+    nodes = dplyr::tibble(label = c("a", "b")))
+  s <- networkDynamic::get.edge.activity(as_networkDynamic(named), as.spellList = TRUE)
+  expect_equal(s$terminus - s$onset, c(1, 1))
+  # a node inactive from the start stays inactive
+  idle <- make_stocnet(info = list(directed = TRUE),
+    nodes = dplyr::tibble(label = c("a", "b"), active = c(TRUE, FALSE),
+                          score = c(1, 2)),
+    ties = dplyr::tibble(from = 1L, to = 2L, time = 1L))
+  idle$changes <- dplyr::tibble(time = 2L, node = 1L, var = "score", value = list(5))
+  expect_false(networkDynamic::is.active(as_networkDynamic(idle), at = 1, v = 2))
+  # the changes of a two-mode network stay with their nodes after sorting
+  tm <- make_stocnet(info = list(directed = FALSE, modes = c("people", "events")),
+    nodes = dplyr::tibble(label = c("p1", "e1", "p2"),
+                          mode = c("people", "events", "people")),
+    ties = dplyr::tibble(from = c(1L, 3L), to = c(2L, 2L)))
+  tm$changes <- dplyr::tibble(time = 2, node = 2L, var = "active", value = list(FALSE))
+  y <- as_networkDynamic(tm)
+  sp <- networkDynamic::get.vertex.activity(y, as.spellList = TRUE)
+  expect_equal(network::get.vertex.attribute(y, "vertex.names")[
+    sp$vertex.id[is.finite(sp$terminus)]], "e1")
+  # two spells of an undirected tie come back as two ties, not four
+  spells <- make_stocnet(info = list(directed = c(a = FALSE, b = TRUE), layers = c("a", "b")),
+    ties = dplyr::tibble(from = c(1L, 1L, 1L), to = c(2L, 2L, 2L), layer = c("a", "a", "b"),
+                         begin = c(1, 3, 1), end = c(2, 4, 2)),
+    nodes = dplyr::tibble(label = c("p", "q")))
+  expect_equal(sum(as_stocnet(as_networkDynamic(spells))$ties$layer == "a"), 2)
+})
+
+test_that("as_stocnet.networkDynamic keeps when vertices and attributes start and end", {
+  skip_if_not_installed("networkDynamic")
+  late <- networkDynamic::networkDynamic(
+    edge.spells = data.frame(onset = 1, terminus = 2, tail = 1, head = 2),
+    vertex.spells = data.frame(onset = c(0, 1), terminus = c(6, 6), vertex.id = 1:2),
+    verbose = FALSE)
+  expect_false(.node_state(as_stocnet(late), "active", c(0, 1), TRUE)[2, 1])
+  # `{networkDynamic}` warns that a network with no edges has no edge data.
+  g <- suppressWarnings(networkDynamic::networkDynamic(
+    base.net = network::network.initialize(2), verbose = FALSE))
+  g <- suppressWarnings(networkDynamic::activate.vertex.attribute(
+    g, "x", 1, onset = 1, terminus = 2, v = 1))
+  g <- networkDynamic::activate.vertex.attribute(g, "x", 2, onset = 4, terminus = 5, v = 1)
+  ch <- as_stocnet(g)$changes
+  ch <- ch[ch$var == "x", ]
+  expect_equal(ch$time, c(1, 2, 4, 5))
+  expect_equal(unlist(ch$value), c(1, NA, 2, NA))
+})
+
+test_that("stocnet <-> diffnet keeps the graphs and times of adoption", {
+  skip_if_not_installed("netdiffuseR")
+  set.seed(1)
+  pd <- play_diffusion(ison_adolescents, steps = 5)
+  dn <- as_netdiffuser(pd)
+  expect_s3_class(dn, "diffnet")
+  adopted <- pd$changes[pd$changes$var == "diffusion", ]
+  expect_equal(sum(!is.na(dn$toa)), length(unique(adopted$node)))
+  back <- as_stocnet(dn)
+  expect_equal(net_ties(back), net_ties(pd), ignore_attr = TRUE)
+  expect_equal(sort(back$changes$time[back$changes$var == "diffusion"]),
+               sort(tapply(adopted$time, adopted$node, min)), ignore_attr = TRUE)
+  again <- as_netdiffuser(back)
+  expect_identical(as.integer(again$toa), as.integer(dn$toa))
+  # The former name still works, with a warning.
+  expect_warning(old <- as_diffnet(pd), class = "deprecatedWarning")
+  expect_identical(as.integer(old$toa), as.integer(dn$toa))
+})
+
+test_that("as_netdiffuser holds every period of an interval network", {
+  skip_if_not_installed("netdiffuseR")
+  x <- make_stocnet(info = list(directed = FALSE),
+    ties = dplyr::tibble(from = c(1L, 2L), to = c(2L, 3L),
+                         begin = c(1, 3), end = c(2, 5)),
+    nodes = dplyr::tibble(label = c("a", "b", "c")))
+  x$changes <- dplyr::tibble(time = 1, node = 1L, var = "diffusion", value = list("I"))
+  d <- as_netdiffuser(x)
+  expect_equal(as.numeric(d$meta$pers), 1:4)
+  expect_equal(sum(as.matrix(d$graph[[4]])), 2)
+  # a tie that begins and has no end is held to the last period
+  x$ties$end <- NULL
+  d <- as_netdiffuser(x)
+  expect_equal(sum(as.matrix(d$graph[[length(d$graph)]])), 4)
+  # a value that stops being missing is a change too
+  set.seed(1)
+  dn <- netdiffuseR::rdiffnet(n = 5, t = 3, seed.graph = "small-world",
+                              seed.p.adopt = .2)
+  dn[["att"]] <- list(data.frame(att = c(NA, 1, 1, 1, 1)),
+                      data.frame(att = c(5, 1, 1, 1, 1)),
+                      data.frame(att = c(6, 1, 1, 1, 1)))
+  ch <- as_stocnet(dn)$changes
+  expect_equal(unlist(ch$value[ch$var == "att"]), c(5, 6))
 })
 
 test_that("two-mode stocnet <-> network round-trip retains ties and attributes", {
@@ -448,6 +595,44 @@ test_that("as_siena renders the classmates' missing nominations as missing", {
   expect_equal(sum(is.na(d$depvars$friends[, , 2])), 25)
   expect_equal(sum(is.na(d$depvars$friends[, , 3])), 48)
   expect_false(is.null(d$compositionChange))
+})
+
+test_that("as_siena writes undirected layers as symmetric matrices", {
+  skip_if_not_installed("RSiena")
+  waves <- array(0, c(4, 4, 2))
+  waves[1, 2, 1] <- waves[2, 1, 1] <- 1
+  waves[1, 2, 2] <- waves[2, 1, 2] <- waves[3, 4, 2] <- waves[4, 3, 2] <- 1
+  distance <- matrix(c(0, 2, 3, 4, 2, 0, 5, 6, 3, 5, 0, 7, 4, 6, 7, 0), 4)
+  d <- as_stocnet(waves, over = "time") |>
+    join_ties(distance, "distance") |>
+    as_siena(focal = "ties")
+  expect_equal(unname(as.vector(d$depvars$ties[, , 1:2])), as.vector(waves))
+  expect_equal(unname(as.vector(d$dycCovars$distance)), as.vector(distance))
+})
+
+test_that("as_stocnet holds each undirected SIENA tie once", {
+  skip_if_not_installed("RSiena")
+  waves <- array(0, c(4, 4, 2))
+  waves[1, 2, ] <- waves[2, 1, ] <- 1
+  waves[3, 4, 2] <- waves[4, 3, 2] <- 1
+  waves[1, 3, 2] <- waves[3, 1, 2] <- 10
+  distance <- matrix(c(0, 2, 3, 4, 2, 0, 5, 6, 3, 5, 0, 7, 4, 6, 7, 0), 4)
+  sd <- RSiena::sienaDataCreate(net = RSiena::sienaDependent(waves),
+                                distance = RSiena::coDyadCovar(distance))
+  sn <- as_stocnet(sd)
+  expect_equal(sum(sn$ties$layer == "net"), 3)
+  expect_equal(sum(sn$ties$layer == "distance"), 6)
+  expect_equal(sum(sn$missings$fixed), 1)
+  expect_false(any(layer_is_directed(sn)))
+  # and as_siena() writes them back in both cells
+  back <- as_siena(sn, focal = "net")
+  expect_equal(unname(as.vector(back$depvars$net[, , 1:2])), as.vector(waves))
+  expect_equal(unname(as.vector(back$dycCovars$distance)),
+               unname(as.vector(sd$dycCovars$distance)))
+  # a layer keeps only its own missing and fixed ties
+  expect_equal(unname(as_matrix(to_layer(sn, "distance"))), distance)
+  expect_null(to_layer(sn, "distance")$missings)
+  expect_equal(nrow(to_layer(sn, "net")$missings), 1)
 })
 
 test_that("as_siena takes the dependent variables from focal = or info$focal", {
@@ -1209,4 +1394,73 @@ test_that("a time column of an edgelist is not read as a weight", {
                      time = c(0, 4, 8))
   expect_equal(net_tie_attributes(as_tidygraph(ties)), "time")
   expect_equal(as_stocnet(as_tidygraph(ties))$ties$time, c(0, 4, 8))
+})
+
+test_that("as_networkDynamic takes any network and stops on increments", {
+  skip_if_not_installed("networkDynamic")
+  nd <- expect_no_warning(as_networkDynamic(create_ring(4)))
+  expect_s3_class(nd, "networkDynamic")
+  expect_identical(as_networkDynamic(nd), nd)
+  inc <- make_stocnet(info = list(directed = TRUE, update = "increment"),
+    ties = dplyr::tibble(from = c(1L, 2L), to = c(2L, 1L), time = c(1L, 2L)),
+    nodes = dplyr::tibble(label = c("a", "b")))
+  expect_error(as_networkDynamic(inc), "increments")
+})
+
+test_that("as_stocnet.networkDynamic drops unit weights and warns of timed tie attributes", {
+  skip_if_not_installed("networkDynamic")
+  g <- networkDynamic::networkDynamic(
+    edge.spells = data.frame(onset = c(1, 2), terminus = c(3, 4),
+                             tail = c(1, 2), head = c(2, 3)),
+    verbose = FALSE)
+  network::set.edge.attribute(g, "weight", 1)
+  expect_false("weight" %in% names(as_stocnet(g)$ties))
+  g <- networkDynamic::activate.edge.attribute(g, "strength", 5,
+                                               onset = 1, terminus = 2, e = 1)
+  expect_warning(as_stocnet(g), "timed tie attributes")
+})
+
+test_that("as_netdiffuser takes any network and checks what a diffnet can hold", {
+  skip_if_not_installed("netdiffuseR")
+  d <- as_netdiffuser(as_stocnet(play_diffusion(create_ring(6), seeds = 1, steps = 3)))
+  expect_s3_class(d, "diffnet")
+  expect_identical(as_netdiffuser(d), d)
+  expect_error(as_netdiffuser(create_ring(4)), "no times of adoption")
+  expect_error(as_netdiffuser(ison_southern_women), "one-mode")
+  expect_error(as_netdiffuser(ison_algebra), "one relation")
+  adopt <- dplyr::tibble(time = 1, node = 1L, var = "diffusion", value = list("I"))
+  inc <- make_stocnet(info = list(directed = TRUE, update = "increment"),
+    ties = dplyr::tibble(from = c(1L, 2L), to = c(2L, 1L), time = c(1L, 2L)),
+    nodes = dplyr::tibble(label = c("a", "b")))
+  inc$changes <- adopt
+  expect_error(as_netdiffuser(inc), "increments")
+  one <- make_stocnet(info = list(directed = FALSE),
+    ties = dplyr::tibble(from = 1L, to = 2L),
+    nodes = dplyr::tibble(label = c("a", "b", "c")))
+  one$changes <- adopt
+  expect_error(as_netdiffuser(one), "at least two periods")
+  one$changes$time <- 1.5
+  expect_error(as_netdiffuser(one), "integers")
+})
+
+test_that("as_netdiffuser carries each wave of a panel forward", {
+  skip_if_not_installed("netdiffuseR")
+  pan <- make_stocnet(info = list(directed = FALSE),
+    ties = dplyr::tibble(from = c(1L, 2L), to = c(2L, 3L), time = c(2L, 4L)),
+    nodes = dplyr::tibble(label = c("a", "b", "c")))
+  pan$changes <- dplyr::tibble(time = 1, node = 1L, var = "diffusion", value = list("I"))
+  d <- as_netdiffuser(pan)
+  expect_equal(as.numeric(d$meta$pers), 1:4)
+  # Before the first wave, the first wave holds; the tie of wave 2 holds until wave 4.
+  ab <- vapply(d$graph, function(g) as.matrix(g)[1, 2], numeric(1))
+  bc <- vapply(d$graph, function(g) as.matrix(g)[2, 3], numeric(1))
+  expect_equal(unname(ab), c(1, 1, 1, 0))
+  expect_equal(unname(bc), c(0, 0, 0, 1))
+})
+
+test_that("as_stocnet keeps the isolates of a network without node attributes", {
+  net <- network::network.initialize(3)
+  net <- network::add.edge(net, 1, 2)
+  expect_equal(as.numeric(net_nodes(as_stocnet(net))), 3)
+  expect_equal(as.numeric(net_nodes(as_stocnet(network::network.initialize(2)))), 2)
 })

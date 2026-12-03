@@ -108,6 +108,20 @@ An effort is made for all of these coercion routines to be as lossless
 as possible, though some object classes are better at retaining certain
 kinds of information than others.
 }
+\section{Dynamic networks}{
+
+\code{as_stocnet()} reads a \code{{networkDynamic}} 'networkDynamic' object
+and a \code{{netdiffuseR}} 'diffnet' object.
+Each spell of an edge in a 'networkDynamic' becomes a tie with a 'begin'
+and an 'end', the spells of each vertex become changes to 'active',
+and its timed vertex attributes become changes to those attributes.
+The graph of each period in a 'diffnet' becomes the ties recorded at that
+period (or, where the graph does not change, ties recorded once),
+and the time of adoption of each node becomes a change to 'diffusion',
+as \code{\link[=play_diffusion]{play_diffusion()}} records it.
+\code{\link[=as_networkDynamic]{as_networkDynamic()}} and \code{\link[=as_netdiffuser]{as_netdiffuser()}} coerce the other way.
+}
+
 \section{Text}{
 
 \code{as_stocnet()} reads a document-feature matrix of \code{{quanteda}} ('dfm')

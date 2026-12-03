@@ -85,7 +85,10 @@
 .stocnet_times <- function(.data){
   times <- c(.data$ties[["time"]], .data$changes[["time"]],
              .data$missings[["time"]])
-  if(is.null(times)) NA else sort(unique(times))
+  # A layer that is constant over the waves holds a 'time' of NA only, which
+  # records no moment at all.
+  times <- sort(unique(times))
+  if(!length(times)) NA else times
 }
 
 # The layer and moment pairs a network records, one row each. A network without

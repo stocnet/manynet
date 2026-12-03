@@ -190,6 +190,10 @@ as_edgelist.tbl_graph <- function(.data, twomode = FALSE) {
 #' @export
 as_edgelist.network <- function(.data, twomode = FALSE) {
   if (network::is.hyper(.data)) return(as_edgelist(as_stocnet(.data)))
+  # Several edges between the same nodes are layers, waves, or signs, which the
+  # 'stocnet' reading keeps in their own columns.
+  if (isTRUE(network::is.multiplex(.data)))
+    return(as_edgelist(as_stocnet(.data), twomode = twomode))
   out <- network::as.edgelist(.data)
   edges <- as.data.frame(out)
   if (is_twomode(.data)) {

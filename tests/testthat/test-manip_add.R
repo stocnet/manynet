@@ -72,8 +72,47 @@ test_that("delete_tie_attribute works", {
 })
 
 test_that("join_ties works", {
-  testmutateedges <- join_ties(ison_southern_women, create_filled(c(3,4)))
+  testmutateedges <- join_ties(as_tidygraph(ison_southern_women),
+                               create_filled(c(3,4)))
   expect_s3_class(testmutateedges, c("tbl_graph", "igraph"))
+})
+
+test_that("join_ties adds a layer to a stocnet, with its values and waves", {
+  waves <- array(0, c(4, 4, 2))
+  waves[1, 2, 1] <- waves[2, 1, 1] <- 1
+  waves[1, 2, 2] <- waves[2, 1, 2] <- waves[3, 4, 2] <- waves[4, 3, 2] <- 1
+  panel <- as_stocnet(waves, over = "time")
+  distance <- matrix(c(0, 2, 3, 4, 2, 0, 5, 6, 3, 5, 0, 7, 4, 6, 7, 0), 4,
+                     dimnames = list(NULL, paste0("V", 1:4)))
+  joined <- join_ties(panel, distance, "distance")
+  expect_s3_class(joined, "stocnet")
+  expect_equal(as.numeric(net_nodes(joined)), 4)
+  expect_equal(joined$info$layers, c("panel", "distance"))
+  expect_equal(joined$ties$weight[joined$ties$layer == "panel"], rep(1, 3))
+  expect_equal(sort(joined$ties$weight[joined$ties$layer == "distance"]),
+               c(2, 3, 4, 5, 6, 7))
+  # an array is read as waves
+  covar <- join_ties(joined, waves, "alliance")
+  expect_equal(sort(unique(covar$ties$time[covar$ties$layer == "alliance"])),
+               c(1, 2))
+  expect_error(join_ties(joined, matrix(0, 3, 3), "small"), "3 nodes")
+  expect_error(join_ties(joined, distance, "distance"), "already has a layer")
+})
+
+test_that("join_ties names the new layer after attr_name", {
+  a <- make_stocnet(info = list(directed = TRUE),
+                    ties = dplyr::tibble(from = 1L, to = 2L),
+                    nodes = dplyr::tibble(label = c("p", "q")))
+  b <- make_stocnet(info = list(directed = TRUE, layers = "source"),
+                    ties = dplyr::tibble(from = 2L, to = 1L, layer = "source"),
+                    nodes = dplyr::tibble(label = c("p", "q")))
+  expect_equal(sort(unique(join_ties(a, b, "distance")$ties$layer)), c("a", "distance"))
+  expect_error(join_ties(a, ison_algebra, "algebra"), "layers")
+  # Without attr_name, a named object names the layer.
+  other <- a
+  expect_equal(unique(join_ties(a, other)$ties$layer), c("a", "other"))
+  expect_error(join_ties(a, create_ring(2)), "attr_name")
+  expect_error(join_ties(a, other, 2), "one name")
 })
 
 test_that("mutate_ties and filter_ties works", {

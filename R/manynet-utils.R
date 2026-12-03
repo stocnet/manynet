@@ -55,8 +55,10 @@ as_input <- function(.data, FUN, ...){
     snet_abort("{.var {substitute(.data)}} must be a manynet-compatible object.")
   out_class <- setdiff(class(.data), c("mnet","tbl_df","tbl"))[1]
   # snet_minor_info("{.var {substitute(.data)}} is of class {.var {out_class}}.")
-  if(out_class == "data.frame") out_class <- "edgelist"
-  if(out_class == "tbl_graph") out_class <- "tidygraph"
+  # Most `as_*()` functions are named after the class they return, but some are
+  # named after the package instead, where the class name is not distinctive.
+  if(out_class %in% names(manynet_class_functions))
+    out_class <- manynet_class_functions[[out_class]]
   # a class that a network cannot be coerced back to, such as bibliographic
   # records, is given back as a stocnet
   if(!exists(paste0("as_", out_class), mode = "function")) out_class <- "stocnet"

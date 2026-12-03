@@ -1,6 +1,6 @@
 Package: manynet
 Title: Many Ways to Make, Manipulate, and Modify Myriad Networks
-Version: 2.5.0
+Version: 2.5.1
 Description: Many tools for making, manipulating, and modifying many different types of networks.
    All functions operate with matrices, edge lists, and 'igraph', 'network', and 'tidygraph' objects,
    on directed, multiplex, multimodal, signed, and other networks.
@@ -25,12 +25,15 @@ Suggests:
     jsonlite,
     methods,
     MoNAn,
+    networkDynamic,
     readxl,
     RSiena,
     sna,
     testthat (>= 3.0.0),
     tibble,
     xml2
+Enhances:
+    netdiffuseR
 Authors@R: 
     c(person(given = "James",
              family = "Hollway",

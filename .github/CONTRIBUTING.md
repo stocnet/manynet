@@ -231,7 +231,7 @@ not by data structure. When looking for a function, search by what it *does*:
 |---|---|
 | `make_*.R` | creating/reading/generating networks: `create_*()` (deterministic structures), `generate_*()` (stochastic mechanisms), `read_*()`/`write_*()` (import/export), `collect_*()` (gathering a network from a source, `make_collect.R`), `play_*()` (diffusion, opinion, and mobility simulations: `make_diffusion.R`, `make_opinion.R`, `make_mobility.R`) |
 | `data_*.R` | documentation of the bundled datasets: `ison_*` classic/instructional, `fict_*` fictional, `irps_*` international-relations (see [Datasets](#datasets)) |
-| `coerce_graph.R`, `coerce_list.R`, `coerce_matrix.R` | the `as_*()` translation layer between representations (`as_igraph()`, `as_tidygraph()`, `as_network()`, `as_matrix()`, `as_edgelist()`, `as_diffnet()`, …), implemented as S3 methods dispatching on input class |
+| `coerce_graph.R`, `coerce_list.R`, `coerce_matrix.R` | the `as_*()` translation layer between representations (`as_igraph()`, `as_tidygraph()`, `as_network()`, `as_matrix()`, `as_edgelist()`, `as_netdiffuser()`, …), implemented as S3 methods dispatching on input class |
 | `coerce_stocnet.R` | the coercions into a `stocnet` (`as_stocnet()`) and from it into the data of the modelling packages (`as_siena()`, `as_monan()`), and the internal readers of mobility data (`.person_places()`) |
 | `class_*.R` | the network classes themselves (`class_stocnet.R`: `make_stocnet()`, `print.stocnet()`, the info/nodes/ties/changes/globals/missings data model), the derivation of missing ties and structural zeros (`class_missing.R`), related result classes (`class_marks.R`, `class_measures.R`, `class_members.R`, `class_motifs.R`, and `class_play.R` for the model results of `play_*()`), the `snet_*()` CLI layer (`class_interface.R`), input validation (`class_validate.R`: `validate_stocnet()` and its component validators), and the `describe_*()` helpers behind the print methods (`class_describe.R`). The legacy 'mnet' class is gone; its `print.mnet()` shim is in `manynet-defunct.R` |
 | `manip_*.R` | dplyr-style verbs for manipulating nodes/ties/attributes (`manip_nodes.R`, `manip_ties.R`, `manip_globals.R`, `manip_info.R`, `manip_changes.R`) |
@@ -649,6 +649,13 @@ A sub-bullet does not need a verb: it can state the consequence, the previous
 behaviour, or an example call.
 The more entries a version holds, the more this structure matters,
 so group first and only then write the bullets.
+
+A function leads at most one bullet in a version, across all of its headings.
+Before you add a bullet, search the version's entries for the function's name:
+where the function already leads a bullet, or is named in another lead's
+sub-bullet, merge the changes under one `Improved ...` lead.
+For example, two bullets that each begin "Fixed `to_layer()`" become one
+bullet that begins "Improved `to_layer()`", with two `Fixed ...` sub-bullets.
 
 ## Releasing
 

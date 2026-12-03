@@ -49,7 +49,7 @@ a different package is needed.
 This can make learning and using network analysis tools in R challenging.
 
 By contrast, `{manynet}` offers _many_ tools that help researchers make, manipulate, and modify _many_ (if not most) types and kinds of networks,
-including matrices, edgelists, and objects from other packages such as `{igraph}`, `{network}`, `{tidygraph}`, `{diffnet}`, and `{siena}`,
+including matrices, edgelists, and objects from other packages such as `{igraph}`, `{network}`, `{tidygraph}`, `{networkDynamic}`, `{netdiffuseR}`, and `{RSiena}`,
 as well as one-mode and two-mode, directed and undirected, weighted, unweighted, and signed,
 longitudinal and dynamic networks.
 If you have social network data, `{manynet}` probably has the tools to help you work with it.
@@ -238,24 +238,46 @@ Below is a directed graph showing the currently available options:
 
 <img src="https://www.jameshollway.com/post/manynet/README-coercion-graph-1.png" alt="Graph of coercible relationships between classes"/>
 
-```{r coercion-graph, echo = FALSE, dpi = 300, eval=FALSE, fig.height=8, fig.width=8}
+```{r coercion-graph, echo = FALSE, dpi = 300, eval=FALSE, fig.height=6, fig.width=8}
 library(autograph)
-graphr(igraph::graph_from_literal(
-  edgelist --+ igraph:tidygraph:network:graphAM:stocnet,
-  matrix --+ igraph:tidygraph:network:graphAM:stocnet,
-
-  igraph --+ tidygraph:network:siena:graphAM:diff_model:stocnet,
-  tidygraph --+ igraph:network:siena:graphAM,
-
-  network --+ igraph:tidygraph:graphAM:stocnet,
-
-  siena --+ igraph:tidygraph:network:graphAM:matrix:edgelist,
-
-  diff_model --+ igraph:tidygraph:matrix:diffnet,
-  diffnet --+ igraph:tidygraph:network:diff_model,
-
-  stocnet --+ igraph:tidygraph:network:graphAM:matrix:edgelist
-), layout = "circle", node_size = 3)
+library(ggraph)
+# The coercions are read from the S3 methods that the NAMESPACE registers.
+# Each node is named after the package whose objects it holds, which for
+# 'tbl_graph' is `{tidygraph}` and for 'diffnet' is `{netdiffuseR}`,
+# as the `as_*()` functions for them are named.
+ns <- readLines("NAMESPACE")
+m <- regmatches(ns, regexec("^S3method\\((as_[a-zA-Z]+),([A-Za-z_.]+)\\)", ns))
+m <- do.call(rbind, m[lengths(m) == 3])[, 2:3]
+out <- c(as_igraph = "igraph", as_tidygraph = "tidygraph", as_network = "network",
+         as_matrix = "matrix", as_edgelist = "edgelist", as_stocnet = "stocnet",
+         as_siena = "RSiena", as_netdiffuser = "netdiffuseR",
+         as_networkDynamic = "networkDynamic", as_graphAM = "graph",
+         as_mobility = "MoNAn", as_hypergraph = "hypergraph")
+inn <- c(igraph = "igraph", tbl_graph = "tidygraph", network = "network",
+         matrix = "matrix", data.frame = "edgelist", stocnet = "stocnet",
+         siena = "RSiena", sienadata = "RSiena", diffnet = "netdiffuseR",
+         network.goldfish = "goldfish", networkDynamic = "networkDynamic",
+         bibliometrixDB = "bibliometrix", dfm = "quanteda",
+         DocumentTermMatrix = "tm", TermDocumentMatrix = "tm",
+         hypergraph = "hypergraph", array = "array", default = "stocnet")
+e <- data.frame(from = inn[m[, 2]], to = out[m[, 1]])
+e <- unique(e[!is.na(e$from) & !is.na(e$to) & e$from != e$to, ])
+g <- igraph::graph_from_data_frame(e)
+core <- c("igraph", "tidygraph", "network", "matrix", "edgelist", "stocnet")
+role <- ifelse(names(igraph::V(g)) %in% core, "core",
+        ifelse(igraph::degree(g, mode = "in") == 0, "in only",
+        ifelse(igraph::degree(g, mode = "out") == 0, "out only", "in and out")))
+g <- igraph::set_vertex_attr(g, "role", value = role)
+set.seed(3)
+ggraph(create_layout(g, "stress")) +
+  geom_edge_bundle_path(colour = "#8C8C8C", alpha = 0.5, width = 0.6,
+                        arrow = arrow(length = unit(2, "mm"), type = "closed"),
+                        end_cap = circle(2.5, "mm")) +
+  geom_node_point(aes(fill = role), shape = 21, size = 5, colour = "grey20") +
+  geom_node_label(aes(label = name), repel = TRUE, size = 4, label.size = 0.2) +
+  scale_fill_manual(values = c(core = "#D6A929", `in and out` = "#E8CB7A",
+                               `in only` = "#BDBDBD", `out only` = "#5E5E5E")) +
+  theme_void()
 ggsave("~/Library/CloudStorage/Dropbox/Sites/jameshollway.com/content/post/manynet/README-coercion-graph-1.png")
 ```
 

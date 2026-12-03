@@ -1,3 +1,12 @@
+## Resubmission
+
+This is a resubmission. The first submission of 2.5.0, on 15 November,
+gave a WARNING on the incoming pre-tests:
+"Undocumented code objects: '.simple_count'".
+`.simple_count()` is an internal helper that was exported by mistake,
+from an export tag left above it. This version no longer exports it.
+Nothing else has changed.
+
 ## Release context
 
 manynet 2.5.0 comes one month after 2.4.0 (14 October).

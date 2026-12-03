@@ -708,12 +708,6 @@ pillar_shaft.logi <- function(x, ...) {
                                          pillar::style_na(x)), align = "left")
 }
 
-#' @noRd
-#' @export
-pillar_shaft.mdate <- function(x, ...) {
-  pillar::pillar_shaft(as.character(x), width = 11)
-}
-
 # Tell pillar this is a list-like column
 #' @exportS3Method
 type_sum.value <- function(x, ...) {

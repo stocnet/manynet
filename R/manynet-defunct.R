@@ -913,3 +913,12 @@ network_tie_attributes <- function(.data) {
   snet_deprecated("network_tie_attributes", "net_tie_attributes", "superseded")
   net_tie_attributes(.data)
 }
+
+#' @describeIn defunct Deprecated on 2026-12-02.
+#'   Renamed after the package rather than its class, as `as_tidygraph()` is,
+#'   since `{netdiffuseR}` exports an `as_diffnet()` of its own.
+#' @export
+as_diffnet <- function(.data, twomode = FALSE) {
+  snet_deprecated("as_diffnet", "as_netdiffuser")
+  as_netdiffuser(.data, twomode = twomode)
+}

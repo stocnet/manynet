@@ -61,6 +61,14 @@ manynet_classes <- c("stocnet" = "stocnet",
                      "matrix" = "matrix"
                      )
 
+# The `as_*()` function for each class that is not named after its class:
+# an edgelist is a data frame, and the classes of `{tidygraph}` and
+# `{netdiffuseR}` are named after the package, as `as_tidygraph()` is,
+# since `{netdiffuseR}` exports an `as_diffnet()` of its own.
+manynet_class_functions <- c("data.frame" = "edgelist",
+                             "tbl_graph" = "tidygraph",
+                             "diffnet" = "netdiffuser")
+
 # Structural or bookkeeping node attributes that do not count as substantive
 # attributes. `vertex.names` and `na` are {network}'s internal bookkeeping
 # (cf. the same exclusion in as_igraph.network()), so without them

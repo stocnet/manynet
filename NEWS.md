@@ -1,3 +1,73 @@
+# manynet 2.5.1
+
+## Package
+
+- Added `{netdiffuseR}` to `Enhances` for `as_netdiffuser()`
+- Fixed the release workflow to tag the Version in `DESCRIPTION`, not a patch
+- Removed the unused `RSPM` variable from the workflows
+- Updated CONTRIBUTING so that a function leads one NEWS bullet per version
+
+## Making
+
+- Fixed `read_graphml()` and `read_gml()` failing on two-mode networks
+  - `write_graphml()` and `write_gml()` kept only the first value of metadata
+  - Values such as the names of the modes are now encoded, and decoded on reading
+  - The direction of each layer, and which attributes are logical, now survive
+  - A table that the formats cannot hold, such as the changes, now warns
+- Improved `write_pajek()` so that `read_pajek()` reads a network back
+  - Fixed writing no vertex labels
+  - Fixed naming its files '.net.paj' rather than '.net'
+  - Added a section for each layer of a multiplex network, with its direction
+  - Added the name on the `*Network` line, and the information as comments
+- Fixed `read_pajek()` failing on a file without vertex labels
+- Improved `read_*()` and `write_*()` functions to keep a network's information
+  - `write_dynetml()` writes the name as the id, the rest as properties
+  - `write_geojson()` writes the information beside the features, as `write_hif()`
+  - `write_ucinet()` and `write_gexf()` write the name, where their formats hold one
+  - The `read_*()` functions read it back, dropping what does not fit the network
+  - Fixed `read_ucinet()` not reading the title of a header
+  - Fixed `read_dynetml()` recording reading as a transformation
+
+## Classes
+
+- Removed the `pillar_shaft()` method for 'mdate', which `{vctrs}` now prints
+
+## Coercion
+
+- Fixed `as_siena()` writing an undirected layer as an upper triangle
+- Fixed `as_stocnet.sienadata()` holding each undirected tie twice
+  - A symmetric dyadic covariate is now read as an undirected layer
+- Fixed coercion from a 'network' object with multiple edges
+  - `as_igraph.network()` failed on signed layers, and collapsed other layers
+  - `as_matrix.network()` and `as_edgelist.network()` now read it as a 'stocnet'
+- Fixed `as_stocnet.network()` losing isolates where the nodes have no attributes
+- Added `as_networkDynamic()` to coerce networks to `{networkDynamic}` objects
+  - Interval ties become edge spells, and panel waves observation spells
+  - Changes to 'active' become vertex spells, others timed vertex attributes
+  - Added `as_stocnet.networkDynamic()` to coerce them back
+  - Fixed `as_igraph.networkDynamic()` failing
+- Renamed `as_diffnet()` to `as_netdiffuser()`, after its package
+  - `{netdiffuseR}` exports an `as_diffnet()` of its own
+  - Now coerces any network with a diffusion, as `play_diffusion()` records it
+  - The first time each node is infected becomes its time of adoption
+  - Added `as_stocnet.diffnet()` to coerce them back
+
+## Manipulating
+
+- Improved `join_ties.stocnet()` to add the ties of a relation as a new layer
+  - Values and waves are kept, and unlabelled nodes are matched by position
+
+## Modifying
+
+- Improved `to_layer()` for multiplex networks with missing ties or waves
+  - Fixed keeping the missing and fixed ties of the other layers
+  - Fixed failing for a constant layer of a longitudinal network
+
+## Data
+
+- Added the school advice of each pupil to `ison_classmates` as "advice"
+  - `delete_incomplete(ison_classmates)` now keeps 20 pupils, not 21
+
 # manynet 2.5.0
 
 ## Making

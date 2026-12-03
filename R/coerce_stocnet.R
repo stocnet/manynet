@@ -30,6 +30,17 @@ NULL
 # stocnet ####
 
 #' @rdname coerce_stocnet
+#' @section Dynamic networks:
+#'   `as_stocnet()` reads a `{networkDynamic}` 'networkDynamic' object
+#'   and a `{netdiffuseR}` 'diffnet' object.
+#'   Each spell of an edge in a 'networkDynamic' becomes a tie with a 'begin'
+#'   and an 'end', the spells of each vertex become changes to 'active',
+#'   and its timed vertex attributes become changes to those attributes.
+#'   The graph of each period in a 'diffnet' becomes the ties recorded at that
+#'   period (or, where the graph does not change, ties recorded once),
+#'   and the time of adoption of each node becomes a change to 'diffusion',
+#'   as [play_diffusion()] records it.
+#'   [as_networkDynamic()] and [as_netdiffuser()] coerce the other way.
 #' @section Text:
 #'   `as_stocnet()` reads a document-feature matrix of `{quanteda}` ('dfm')
 #'   and a term-document or document-term matrix of `{tm}`
@@ -668,12 +679,238 @@ as_stocnet.network <- function(.data,
   class(out) <- c("stocnet", class(out))
   # Integer vertex names are anonymous node ids, not real labels, so drop them.
   if(!is.null(out$nodes) &&
-     inherits(network::network.vertex.names(.data), "integer")){
+     inherits(network::network.vertex.names(.data), "integer"))
     out$nodes$label <- NULL
-    if(ncol(out$nodes) == 0) out$nodes <- NULL
-  }
+  # A node with no attributes is still a node, so the nodes are kept as rows
+  # without columns, as `as_stocnet.igraph()` keeps them, and an isolate is
+  # not lost from a network that ties alone would count.
+  if(is.null(out$nodes))
+    out$nodes <- dplyr::tibble(.rows = network::network.size(.data))
   .compress_missing(out, .missing_in(missing, out$nodes))
 }
+
+# networkDynamic ####
+
+#' @export
+as_stocnet.networkDynamic <- function(.data, twomode = FALSE, ...) {
+  snet_requires("networkDynamic")
+  # The spells and timed attributes are read here, so the base network is read
+  # without them, and without the observation period, which belongs to the
+  # 'networkDynamic' object rather than to the network it describes.
+  vattr <- network::list.vertex.attributes(.data)
+  eattr <- network::list.edge.attributes(.data)
+  tea_v <- grep("\\.active$", vattr, value = TRUE)
+  tea_e <- grep("\\.active$", eattr, value = TRUE)
+  base <- .data
+  class(base) <- setdiff(class(base), "networkDynamic")
+  base$gal$net.obs.period <- NULL
+  for (a in intersect(c("active", tea_v), vattr))
+    base <- network::delete.vertex.attribute(base, a)
+  for (a in intersect(c("active", tea_e), eattr))
+    base <- network::delete.edge.attribute(base, a)
+  out <- as_stocnet.network(base)
+  # Each spell of an edge becomes a tie that lasts from its 'begin' to its
+  # 'end', with the attributes the edge holds throughout.
+  # An edge with no spells is active throughout, and so lasts from -Inf to Inf,
+  # as `{networkDynamic}` holds it.
+  eids <- network::valid.eids(.data)
+  if (length(eids) > 0) {
+    spells <- networkDynamic::get.edge.activity(.data, e = eids,
+                                                as.spellList = TRUE)
+    # An edge marked 'na' records a missing tie, which the base network
+    # has already read into the missings.
+    na <- network::get.edge.attribute(.data, "na", unlist = FALSE)
+    spells <- spells[!vapply(na[spells$edge.id], isTRUE, logical(1)), ]
+    # A spell is clipped to the observation period where it has no start or
+    # end of its own, and marked as censored, so it is read as unbounded.
+    spells$onset[spells$onset.censored] <- -Inf
+    spells$terminus[spells$terminus.censored] <- Inf
+    ties <- dplyr::tibble(from = as.integer(spells$tail),
+                          to = as.integer(spells$head),
+                          begin = spells$onset, end = spells$terminus)
+    for (a in setdiff(eattr, c("active", "na", tea_e))) {
+      vals <- network::get.edge.attribute(.data, a, unlist = FALSE)
+      ties[[a]] <- unlist(lapply(vals[spells$edge.id],
+                                 function(v) if (is.null(v)) NA else v))
+    }
+    if ("weight" %in% names(ties) && !anyNA(ties$weight) && all(ties$weight == 1))
+      ties$weight <- NULL
+    # Where no edge has a spell, every tie holds throughout,
+    # and the network is not timed at all.
+    if (all(!is.finite(ties$begin) & !is.finite(ties$end)))
+      ties[c("begin", "end")] <- NULL
+    # Where the network was observed in several spells, it is a panel, and
+    # each tie is recorded at each wave (the start of each observation spell)
+    # that falls within one of its spells.
+    obs <- .data$gal$net.obs.period$observations
+    if (length(obs) > 1 && "begin" %in% names(ties)) {
+      waves <- vapply(obs, function(o) o[1], numeric(1))
+      ties <- do.call(rbind, lapply(waves, function(w) {
+        at <- ties[ties$begin <= w & w < ties$end, ]
+        at$time <- rep(w, nrow(at))
+        at
+      }))
+      ties[c("begin", "end")] <- NULL
+      out$info$update <- out$info$update %||% "replace"
+    }
+    # A layer that `as_network()` reciprocated is collapsed again,
+    # as `as_stocnet.network()` does.
+    collapsed <- .collapse_layers(ties, .data$gal$layer_directed,
+                                  isTRUE(.data$gal$directed))
+    if (!is.null(collapsed)) {
+      ties <- collapsed$ties
+      out$info$directed <- collapsed$directed
+    }
+    # An undirected network holds each tie once, from the lower index to the
+    # higher, as the rest of `{manynet}` does.
+    if (!is_directed(out)) {
+      swap <- ties$from > ties$to
+      ties[swap, c("from", "to")] <- ties[swap, c("to", "from")]
+    }
+    out$ties <- ties
+  }
+  # The spells of a vertex become changes to its 'active' status:
+  # it becomes active at the start of each spell and inactive at the end.
+  if ("active" %in% vattr) {
+    # A vertex is active at the start where one of its spells has no
+    # beginning, or where it has no spells at all, as `{networkDynamic}` holds.
+    raw <- network::get.vertex.attribute(.data, "active", unlist = FALSE)
+    start_on <- vapply(raw, function(m) {
+      if (is.null(m) || !is.matrix(m)) return(TRUE)
+      any(m[, 1] == -Inf & m[, 2] > m[, 1])
+    }, logical(1))
+    if (!all(start_on)) out <- .set_node_column(out, "active", start_on)
+    vspells <- networkDynamic::get.vertex.activity(.data, as.spellList = TRUE)
+    vspells$onset[vspells$onset.censored] <- -Inf
+    vspells$terminus[vspells$terminus.censored] <- Inf
+    starts <- vspells[is.finite(vspells$onset), ]
+    ends <- vspells[is.finite(vspells$terminus), ]
+    active <- rbind(data.frame(time = starts$onset, node = starts$vertex.id,
+                               value = rep(TRUE, nrow(starts))),
+                    data.frame(time = ends$terminus, node = ends$vertex.id,
+                               value = rep(FALSE, nrow(ends))))
+    out <- .append_changes(out, active, "active")
+  }
+  # A timed vertex attribute becomes changes to that attribute,
+  # one at the start of each of its spells, and a change to a missing value
+  # at the end of a spell that no other spell follows straight away.
+  for (a in tea_v) {
+    held <- network::get.vertex.attribute(.data, a, unlist = FALSE)
+    rows <- lapply(seq_along(held), function(v) {
+      tea <- held[[v]]
+      if (is.null(tea) || length(tea) < 2 || all(is.na(tea[[2]]))) return(NULL)
+      spells <- tea[[2]]
+      gaps <- spells[, 2][is.finite(spells[, 2]) & !spells[, 2] %in% spells[, 1]]
+      data.frame(time = c(spells[, 1], gaps), node = v,
+                 value = I(c(as.list(tea[[1]]), as.list(rep(NA, length(gaps))))))
+    })
+    rows <- do.call(rbind, rows)
+    var <- sub("\\.active$", "", a)
+    # A spell with no beginning gives the value the node holds from the start,
+    # which is a node attribute rather than a change.
+    if (!is.null(rows) && any(!is.finite(rows$time))) {
+      first <- rows[!is.finite(rows$time), ]
+      col <- rep(NA, net_nodes(out))
+      col[first$node] <- unlist(first$value)
+      out <- .set_node_column(out, var, col)
+      rows <- rows[is.finite(rows$time), ]
+    }
+    out <- .append_changes(out, rows, var)
+  }
+  if (length(tea_e) > 0)
+    snet_warn(c("The timed tie attributes {.val {sub('\\\\.active$', '', tea_e)}}",
+                "are not kept, as a 'stocnet' holds no timed tie attributes yet."))
+  out
+}
+
+# Appends changes to one variable to the changes of a 'stocnet',
+# holding each value in a list as the changes component does,
+# and keeps the changes in order of time and then node.
+.append_changes <- function(.data, rows, var) {
+  if (is.null(rows) || nrow(rows) == 0) return(.data)
+  new <- dplyr::tibble(time = rows$time, node = as.integer(rows$node),
+                       var = var, value = as.list(rows$value))
+  all <- dplyr::bind_rows(.data$changes, new)
+  .data$changes <- all[order(all$time, all$node), ]
+  .data
+}
+
+# Adds a column to the nodes of a 'stocnet', making a nodes table if there is none.
+.set_node_column <- function(.data, name, value) {
+  if (is.null(.data$nodes))
+    .data$nodes <- dplyr::tibble(.rows = net_nodes(.data))
+  if (!name %in% names(.data$nodes)) .data$nodes[[name]] <- value
+  .data
+}
+
+# netdiffuseR ####
+
+# `{netdiffuseR}` is only enhanced, so the checks do not install it and
+# this method is tested only where it is installed.
+# nocov start
+
+#' @export
+as_stocnet.diffnet <- function(.data, twomode = FALSE, ...) {
+  meta <- .data$meta
+  # Each period's graph becomes the ties recorded at that period,
+  # unless the graph does not change, in which case its ties are recorded once.
+  graphs <- lapply(.data$graph, as.matrix)
+  static <- all(vapply(graphs, identical, logical(1), graphs[[1]]))
+  periods <- if (static) 1 else seq_along(graphs)
+  ties <- do.call(rbind, lapply(periods, function(p) {
+    m <- graphs[[p]]
+    if (isTRUE(meta$undirected)) m[lower.tri(m)] <- 0
+    idx <- which(m != 0, arr.ind = TRUE)
+    if (nrow(idx) == 0) return(NULL)
+    data.frame(from = idx[, 1], to = idx[, 2], weight = m[idx],
+               time = if (static) NA else meta$pers[p])
+  }))
+  if (is.null(ties)) ties <- data.frame(from = integer(0), to = integer(0))
+  ties <- dplyr::as_tibble(ties)
+  if (static) ties$time <- NULL
+  if (!is.null(ties$weight) && all(ties$weight == 1)) ties$weight <- NULL
+  ties <- if (static) ties[order(ties$from, ties$to), ] else
+    ties[order(ties$time, ties$from, ties$to), ]
+  nodes <- dplyr::tibble(label = as.character(meta$ids))
+  if (!is.null(.data$vertex.static.attrs) && ncol(.data$vertex.static.attrs) > 0)
+    nodes <- dplyr::bind_cols(nodes, dplyr::as_tibble(.data$vertex.static.attrs))
+  info <- list(name = meta$name, directed = !isTRUE(meta$undirected))
+  if (!is.null(meta$behavior)) info$behavior <- meta$behavior
+  if (!static) info$update <- "replace"
+  out <- make_stocnet(info = info, nodes = nodes, ties = ties)
+  # The time of adoption becomes the moment each node is infected,
+  # which is how `play_diffusion()` records a diffusion.
+  toa <- .data$toa
+  if (!is.null(toa) && any(!is.na(toa))) {
+    adopters <- which(!is.na(toa))
+    out <- .append_changes(out, data.frame(time = unname(toa[adopters]),
+                                           node = adopters, value = "I"),
+                           "diffusion")
+  }
+  # A dynamic vertex attribute becomes a change at each period its value changes.
+  dyn <- .data$vertex.dyn.attrs
+  if (length(dyn) > 0 && ncol(dyn[[1]]) > 0) {
+    for (a in colnames(dyn[[1]])) {
+      vals <- vapply(dyn, function(d) d[[a]], dyn[[1]][[a]])
+      vals <- matrix(vals, ncol = length(dyn))
+      now <- vals[, -1, drop = FALSE]
+      before <- vals[, -ncol(vals), drop = FALSE]
+      # A value that becomes missing, or stops being missing, changes too.
+      differs <- xor(is.na(now), is.na(before)) |
+        (!is.na(now) & !is.na(before) & now != before)
+      changed <- cbind(TRUE, differs)
+      idx <- which(changed, arr.ind = TRUE)
+      if (nrow(idx) == 0) next
+      rows <- data.frame(time = meta$pers[idx[, 2]], node = idx[, 1],
+                         value = vals[idx])
+      # The attribute holds its value at the first period from the start.
+      out <- .set_node_column(out, a, vals[, 1])
+      out <- .append_changes(out, rows[rows$time != meta$pers[1], ], a)
+    }
+  }
+  out
+}
+# nocov end
 
 # RSiena ####
 
@@ -798,6 +1035,15 @@ as_siena.stocnet <- function(.data, twomode = FALSE, focal = NULL, ...) {
       sub <- if (has_layer) x$ties[as.character(x$ties$layer) == L, , drop = FALSE] else x$ties
       meta <- svars[[L]]
       ns <- ns_of(L, set_names[1])
+      # A stocnet holds an undirected tie once, but SIENA reads an undirected
+      # network or covariate from a symmetric matrix, so each tie fills both
+      # of the cells of its dyad.
+      if (length(unique(ns)) == 1 && !twomode && nrow(sub) &&
+          !layer_is_directed(.data, if (has_layer) L else NULL)) {
+        back <- sub[sub$from != sub$to, , drop = FALSE]
+        back[c("from", "to")] <- back[c("to", "from")]
+        sub <- dplyr::bind_rows(sub, back)
+      }
       off_from <- unname(offsets[ns[1]]); off_to <- unname(offsets[ns[length(ns)]])
       sz_from <- unname(sizes[ns[1]]);   sz_to <- unname(sizes[ns[length(ns)]])
       if (L %in% focal) { # dependent network
@@ -1248,6 +1494,20 @@ as_stocnet.sienadata <- function(.data, twomode = FALSE, ...) {
     siena_meta$ccOption <- attr(sd$compositionChange, "ccOption")
     siena_meta$compositionNodeSet <- ns
   }
+  # Undirected layers ----
+  # SIENA holds an undirected network or covariate as a symmetric matrix, with
+  # each tie in both of its cells, but a stocnet holds each such tie once.
+  dyadic <- c(sd$dycCovars, sd$dyvCovars)
+  for (nm in names(dyadic)) {
+    if (length(unique(attr(dyadic[[nm]], "nodeSet"))) == 1)
+      directed[nm] <- !.siena_symmetric(dyadic[[nm]])
+  }
+  once <- function(tab) if (is.null(tab)) NULL else
+    tab[tab$from <= tab$to, , drop = FALSE]
+  for (nm in intersect(names(directed)[!directed], names(ties))) {
+    ties[[nm]] <- once(ties[[nm]])
+    if (!is.null(zeros[[nm]])) zeros[[nm]] <- once(zeros[[nm]])
+  }
   # Assemble info ----
   info <- list(modes = set_names)
   tie_layers <- names(ties)
@@ -1278,6 +1538,20 @@ as_stocnet.sienadata <- function(.data, twomode = FALSE, ...) {
 .siena_mode_rows <- function(nodes, mode, set_names) {
   if ("mode" %in% names(nodes)) which(as.character(nodes[["mode"]]) == mode) else
     seq_len(nrow(nodes))
+}
+
+# Whether a dyadic siena covariate holds the same value in both cells of every
+# dyad, at every wave. A sparse covariate is a list of matrices, which is read
+# as directed, as it was before.
+.siena_symmetric <- function(x) {
+  if (is.list(x)) return(FALSE)
+  arr <- unclass(x)
+  slices <- if (length(dim(arr)) == 3) lapply(seq_len(dim(arr)[3]),
+                                              function(w) arr[, , w]) else list(arr)
+  all(vapply(slices, function(s) {
+    s <- unname(as.matrix(s))
+    nrow(s) == ncol(s) && isTRUE(all.equal(s, t(s)))
+  }, logical(1)))
 }
 
 # Drop NULL and empty elements from a metadata list.

@@ -607,7 +607,10 @@ arrange_ties.stocnet <- function(.data, ...){
 #' @importFrom igraph add_edges set_edge_attr E
 #' @importFrom dplyr mutate summarise across group_by everything ungroup
 #' @export
-join_ties <- function(.data, object2, attr_name) {
+join_ties <- function(.data, object2, attr_name) UseMethod("join_ties")
+
+#' @export
+join_ties.default <- function(.data, object2, attr_name) {
   el <- c(t(as.matrix(as_edgelist(object2))))
   obj <- as_tidygraph(.data) |> 
     tidygraph::activate(edges)
@@ -637,8 +640,63 @@ join_ties <- function(.data, object2, attr_name) {
                                    }), 
                      .groups = "keep") |> dplyr::ungroup()
   nodes <- out |> tidygraph::activate(nodes) |> as.data.frame()
-  tidygraph::tbl_graph(nodes, edges, 
+  tidygraph::tbl_graph(nodes, edges,
                        directed = is_directed(.data))
+}
+
+# A stocnet holds the ties of another relation as a layer of their own, so that
+# their values and their moments stay with them, as a dyadic covariate needs.
+#' @export
+join_ties.stocnet <- function(.data, object2, attr_name) {
+  if(missing(attr_name)){
+    arg <- substitute(object2)
+    if(!is.name(arg))
+      snet_abort("Please name the layer that these ties become with {.arg attr_name}.")
+    attr_name <- as.character(arg)
+  }
+  if(!is.character(attr_name) || length(attr_name) != 1 || is.na(attr_name))
+    snet_abort("{.arg attr_name} must be one name for the new layer.")
+  # An array of slices over the same nodes is read as waves, as the slices of a
+  # varying dyadic covariate are.
+  new <- if(is.array(object2) && length(dim(object2)) == 3)
+    as_stocnet(object2, over = "time") else as_stocnet(object2)
+  if(attr_name %in% .get_layers(.data, character(0)))
+    snet_abort("The network already has a layer called {.val {attr_name}}.")
+  # The new ties become one layer, named `attr_name`, so a layer they already
+  # have takes that name, and ties of several layers are refused.
+  if(!is.null(new$ties[["layer"]])){
+    had <- unique(stats::na.omit(as.character(new$ties$layer)))
+    if(length(had) > 1)
+      snet_abort(c("These ties hold {length(had)} layers, but {.fn join_ties} adds one.",
+                   i = "Choose one first, for example with {.fn to_layer}."))
+    new$ties$layer <- NULL
+    new$info$layers <- NULL
+    for(field in c("directed", "observation", "update"))
+      if(!is.null(new$info[[field]])) new$info[[field]] <- unname(new$info[[field]])[1]
+  }
+  # The new ties are on the nodes of the network, so they are matched by label
+  # where both have labels, and by position otherwise.
+  if(!(is_labelled(.data) && is_labelled(new))){
+    if(as.numeric(net_nodes(new)) != as.numeric(net_nodes(.data)))
+      snet_abort(c("These ties are on {net_nodes(new)} nodes, but the network has {net_nodes(.data)}.",
+                   i = "Label the nodes of both to match them by name."))
+    new$nodes$label <- if(is_labelled(.data)) .data$nodes$label else NULL
+  }
+  # Where the network has no layers yet, its ties are named after the network.
+  base <- substitute(.data)
+  base <- if(is.name(base)) as.character(base) else
+    .data$info$name %||% "ties"
+  if(identical(base, attr_name)) base <- "ties"
+  out <- from_layers(stats::setNames(list(.data, new), c(base, attr_name)))
+  # A layer without values holds ties of weight one, and not of unknown weight,
+  # once another layer brings a 'weight' column in.
+  if(!is.null(out$ties[["weight"]])){
+    valued <- c(if(!is.null(.data$ties[["weight"]])) .get_layers(.data, base),
+                if(!is.null(new$ties[["weight"]])) attr_name)
+    fill <- is.na(out$ties$weight) & !(out$ties$layer %in% valued)
+    out$ties$weight[fill] <- 1
+  }
+  out
 }
 
 #' @rdname manip_ties_attr

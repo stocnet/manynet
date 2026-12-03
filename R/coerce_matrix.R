@@ -303,6 +303,10 @@ as_matrix.network <- function(.data,
   # `{network}` holds hyperedges but returns no matrix of them
   if (network::is.hyper(.data))
     return(as_matrix(as_stocnet(.data), twomode = twomode))
+  # Nor does it return one cell per layer or wave where a dyad has several
+  # edges, so these are read as a 'stocnet' and returned from there.
+  if (isTRUE(network::is.multiplex(.data)))
+    return(as_matrix(as_stocnet(.data), twomode = twomode, ...))
   third <- .third_node_col(.data)
   if (!is.na(third)) return(.third_node_array(.data, third))
   if (network::is.bipartite(.data)) {

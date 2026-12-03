@@ -9,8 +9,8 @@ formats <- formats[!grepl("^graph$", formats)]
 
 for(fm in formats) {
   test_that(paste("read and write", fm, "are compatible"), {
-    skip_if(grepl("nodelist|pajek|gdf|dynetml|geojson|hif", fm),
-            message = "nodelist and pajek read/write not tested yet; gdf and dynetml require node ids, so unlabelled networks gain names on round-trip; geojson requires node positions; hif reads each tie back as a hyperedge (see test-hypergraph.R)")
+    skip_if(grepl("nodelist|gdf|dynetml|geojson|hif", fm),
+            message = "nodelist read/write not tested yet; gdf and dynetml require node ids, so unlabelled networks gain names on round-trip; geojson requires node positions; hif reads each tie back as a hyperedge (see test-hypergraph.R)")
     skip_if_not_installed("readxl")
     file <-  tempfile() # Create file
     write_funs[[paste0("write_", fm)]](create_ring(5), filename = file)
@@ -19,6 +19,107 @@ for(fm in formats) {
     on.exit(unlink(file)) # Unlink file
   })
 }
+
+test_that("graphml, gml, and pajek files keep what a network records", {
+  skip_if_not_installed("xml2")
+  sig <- function(x) c(net_nodes(x), net_ties(x), is_twomode(x),
+                       is_directed(x), is_weighted(x), is_signed(x),
+                       is_multiplex(x), is_labelled(x))
+  for (x in list(ison_southern_women, irps_wwi, ison_lawfirm, ison_algebra)) {
+    for (fm in c("graphml", "gml", "pajek")) {
+      file <- tempfile()
+      on.exit(unlink(list.files(dirname(file), basename(file),
+                                full.names = TRUE)), add = TRUE)
+      # a network's changes are no table either format holds, as tested below
+      suppressWarnings(get(paste0("write_", fm))(x, filename = file))
+      y <- get(paste0("read_", fm))(file)
+      expect_equal(sig(y), sig(x), info = fm)
+      expect_identical(node_names(y), node_names(x), info = fm)
+    }
+  }
+  # GraphML and GML hold one value for each graph attribute, so the names of
+  # the modes, and the direction of each layer, are encoded to survive.
+  for (fm in c("graphml", "gml")) {
+    file <- tempfile(fileext = paste0(".", fm))
+    suppressWarnings(get(paste0("write_", fm))(ison_southern_women, filename = file))
+    expect_identical(get(paste0("read_", fm))(file)$info$modes,
+                     ison_southern_women$info$modes)
+    get(paste0("write_", fm))(ison_algebra, filename = file)
+    expect_identical(get(paste0("read_", fm))(file)$info$directed,
+                     ison_algebra$info$directed)
+  }
+  # Neither format holds a table, which the user is told.
+  expect_warning(write_gml(ison_classmates, filename = tempfile()),
+                 "holds no tables")
+})
+
+test_that("each format keeps as much of a network's information as it can", {
+  skip_if_not_installed("xml2")
+  skip_if_not_installed("jsonlite")
+  sw <- ison_southern_women
+  roundtrip <- function(fm, x = sw) {
+    d <- tempfile()
+    dir.create(d)
+    on.exit(unlink(d, recursive = TRUE))
+    suppressWarnings(get(paste0("write_", fm))(x, filename = file.path(d, "net")))
+    files <- list.files(d, full.names = TRUE)
+    get(paste0("read_", fm))(if (fm == "ucinet") grep("##h$", files, value = TRUE)
+                             else files[1])$info
+  }
+  # Formats that hold any information keep all of it.
+  for (fm in c("graphml", "gml", "pajek")) {
+    info <- roundtrip(fm)
+    expect_identical(info[names(sw$info)], sw$info, info = fm)
+  }
+  # DyNetML keeps all that fits the network it reads back,
+  # which here has lost its second mode.
+  info <- roundtrip("dynetml")
+  keep <- setdiff(names(sw$info), "modes")
+  expect_identical(info[keep], sw$info[keep])
+  # UCINET and GEXF have room for a name only.
+  for (fm in c("ucinet", "gexf"))
+    expect_identical(roundtrip(fm)$name, sw$info$name, info = fm)
+  expect_null(roundtrip("gexf")$creator)
+  # GeoJSON keeps its information beside the features.
+  info <- roundtrip("geojson", ison_koenigsberg)
+  expect_identical(info[names(ison_koenigsberg$info)], ison_koenigsberg$info)
+  expect_type(roundtrip("hif")$date, "double")
+})
+
+test_that("read_pajek reads an unlabelled file and names its relations", {
+  file <- tempfile(fileext = ".net")
+  on.exit(unlink(file))
+  writeLines(c("*Vertices 4", "*Arcs :1 \"advice\"", "1 2", "2 3",
+               "*Edges :2 \"friends\"", "1 3", "3 4 2"), file)
+  net <- read_pajek(file)
+  expect_false(is_labelled(net))
+  expect_equal(as.numeric(net_nodes(net)), 4)
+  expect_equal(sort(unique(net$ties$layer)), c("advice", "friends"))
+  expect_equal(net$info$directed, c(advice = TRUE, friends = FALSE))
+  # write_pajek() names a file '.net', and read_pajek() finds it without one
+  base <- tempfile()
+  write_pajek(ison_adolescents, filename = base)
+  expect_true(file.exists(paste0(base, ".net")))
+  expect_identical(node_names(read_pajek(base)), node_names(ison_adolescents))
+})
+
+test_that("readers keep logical information, fit it to the network, and read empty sections", {
+  # a logical element of the information survives GML
+  f <- tempfile(fileext = ".gml")
+  write_gml(mutate_info(ison_adolescents, centered = TRUE), filename = f)
+  expect_identical(read_gml(f)$info$centered, TRUE)
+  # an element that does not fit the network read back is dropped, not refused
+  skip_if_not_installed("jsonlite")
+  x <- ison_koenigsberg
+  x$info$focal <- "onlyinchanges"
+  f <- tempfile(fileext = ".geojson")
+  suppressWarnings(write_geojson(x, filename = f))
+  expect_null(suppressMessages(read_geojson(f))$info$focal)
+  # a section of arcs with no ties still makes the network directed
+  f <- tempfile(fileext = ".net")
+  writeLines(c("*Vertices 4", "*Arcs"), f)
+  expect_true(is_directed(read_pajek(f)))
+})
 
 test_that("read_graphml reads all graphs and all key scopes", {
   skip_if_not_installed("xml2")
@@ -463,4 +564,35 @@ test_that("write_geojson and read_geojson are compatible", {
   expect_equal(back$nodes$z, c(375, 495, 408, 540))
   expect_false("altitude" %in% names(back$nodes))
   expect_error(write_geojson(create_ring(5), file), "spatial")
+})
+
+test_that("write_pajek puts the first mode first in a two-mode network with layers", {
+  x <- make_stocnet(info = list(directed = FALSE, modes = c("people", "events"),
+                                layers = c("met", "wrote")),
+    nodes = dplyr::tibble(label = c("p1", "e1", "p2", "e2"),
+                          mode = c("people", "events", "people", "events")),
+    ties = dplyr::tibble(from = c(1L, 3L, 1L), to = c(2L, 4L, 4L),
+                         layer = c("met", "met", "wrote")))
+  f <- tempfile(fileext = ".net")
+  on.exit(unlink(f))
+  write_pajek(x, filename = f)
+  expect_true("*Vertices 4 2" %in% readLines(f))
+  y <- read_pajek(f)
+  expect_true(is_twomode(y))
+  expect_equal(node_labels(y), c("p1", "p2", "e1", "e2"))
+  expect_equal(y$ties$layer, x$ties$layer)
+  # Each tie still joins the same two nodes, by label.
+  lab <- function(n) paste(node_labels(n)[n$ties$from], node_labels(n)[n$ties$to])
+  expect_equal(lab(y), lab(x))
+})
+
+test_that("read_dynetml restores integer and logical information", {
+  skip_if_not_installed("xml2")
+  x <- mutate_info(ison_adolescents, waves = 3L, centered = TRUE)
+  f <- tempfile(fileext = ".xml")
+  on.exit(unlink(f))
+  suppressWarnings(write_dynetml(x, filename = f))
+  info <- read_dynetml(f)$info
+  expect_identical(info$waves, 3L)
+  expect_identical(info$centered, TRUE)
 })

@@ -171,6 +171,7 @@
 \alias{to_uniplex}
 \alias{to_flat}
 \alias{network_tie_attributes}
+\alias{as_diffnet}
 \title{Functions that have been renamed, superseded, moved, or are no longer working}
 \usage{
 node_mode(.data)
@@ -521,6 +522,8 @@ to_flat(
 )
 
 network_tie_attributes(.data)
+
+as_diffnet(.data, twomode = FALSE)
 }
 \arguments{
 \item{.data}{A manynet-consistent network.}
@@ -901,6 +904,10 @@ This name gives a warning from 2.6.0.
 \item \code{network_tie_attributes()}: Superseded by \code{net_tie_attributes()} on 2026-11-15,
 since migraph 1.7.2 still calls it.
 This name is removed in 2.6.0.
+
+\item \code{as_diffnet()}: Deprecated on 2026-12-02.
+Renamed after the package rather than its class, as \code{as_tidygraph()} is,
+since \code{{netdiffuseR}} exports an \code{as_diffnet()} of its own.
 
 }}
 \section{The 'mnet' class}{

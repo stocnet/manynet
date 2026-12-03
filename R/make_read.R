@@ -233,7 +233,16 @@ read_pajek <- function(file = file.choose(),
                        ties = NULL,
                        ...) {
   if(missing(file)) cli::cli_alert_success("Executing: read_pajek('{file}')")
-  if(!grepl("\\.paj$", file)) file <- paste0(file, ".paj")
+  # Pajek names a network file '.net' and a project of several '.paj',
+  # so a path without either is tried with each.
+  if(!file.exists(file) && !grepl("\\.(net|paj)$", file, ignore.case = TRUE))
+    for(ext in c(".net", ".paj"))
+      if(file.exists(paste0(file, ext))) { file <- paste0(file, ext); break }
+  # A file that holds one network as lists of vertices, arcs, and edges, as
+  # `write_pajek()` writes, is read here. `network::read.paj()` takes the
+  # vertex names of a file without labels from its ties, which repeat.
+  lines <- readLines(file, warn = FALSE)
+  if(.pajek_is_simple(lines)) return(.pajek_read_simple(lines))
   paj <- network::read.paj(file, ...)
   if(!is.network(paj)){
     if(is.null(ties)) 
@@ -425,15 +434,10 @@ read_ucinet <- function(file = file.choose()) {
                 dimnames = header$dim.labels[c(2, 1)],
                 byrow = TRUE
   )
-  # put additional info from header file on matrix
-  if (!(is.null(header$title))) {
-    attr(mat, "title") <- header$title
-  }
-  attr(mat, "date") <- header$date
-  # attr(mat,'labtype') <- header$labtype
-  # attr(mat,'infile.dt') <- header$infile.dt
-  # Convert the adjacency matrix to a stocnet object
-  as_stocnet(mat)
+  # The title of the header names the network.
+  out <- as_stocnet(mat)
+  if (nzchar(header$titl)) out$info$name <- header$titl
+  out
 }
 
 #' @rdname make_read 
@@ -493,7 +497,26 @@ read_dynetml <- function(file = file.choose()) {
   if(!is.na(xml2::xml_attr(net_el, "isDirected")) &&
      tolower(xml2::xml_attr(net_el, "isDirected")) %in% c("false","0"))
     out <- to_undirected(out)
-  as_stocnet(out)
+  out <- as_stocnet(out)
+  # Making the network undirected is part of reading it, not a transformation
+  # of the network the file describes.
+  out$info$transformations <- NULL
+  # The meta-network's id names the network, and its properties hold the
+  # rest of the network's information.
+  meta <- xml2::xml_find_first(xmlfile, "/DynamicNetwork/MetaNetwork")
+  if(!inherits(meta, "xml_missing")) {
+    id <- xml2::xml_attr(meta, "id")
+    if(!is.na(id) && !id %in% c("network", "")) out$info$name <- id
+    for(prop in xml2::xml_find_all(meta, "./properties/property")) {
+      key <- xml2::xml_attr(prop, "name")
+      if(is.na(key) || key %in% c("name", "directed")) next
+      out$info[[key]] <- .dynetml_value(xml2::xml_attr(prop, "value"),
+                                        xml2::xml_attr(prop, "type"))
+    }
+  }
+  # An element that does not fit the network as read, such as the names of
+  # two modes where the file held one, is dropped.
+  .conform_info(out)
 }
 
 #' @rdname make_read
@@ -528,7 +551,7 @@ read_graphml <- function(file = file.choose(), ego = TRUE) {
     # a cognitive social structure, however the reporters are recorded.
     if(ego) out <- mutate_info(out, observation = "egocentric")
     out
-  } else as_stocnet(.graphml_build(parsed))
+  } else as_stocnet(.decode_graph_attrs(.graphml_build(parsed)))
 }
 
 # Maps each <key> declaration to its human-readable name, type, scope, and
@@ -637,7 +660,9 @@ read_graphml <- function(file = file.choose(), ego = TRUE) {
     nodes <- data.frame(row.names = seq_along(ids))
   # Retained for parity with igraph's reader, and so that nodes can be traced
   # back to the file, but only where it says something the names do not.
-  if(!"id" %in% names(nodes) && !identical(ids, as.character(seq_along(ids))))
+  # The ids that igraph's writer gives, "n0", "n1", and so on, are positions too.
+  if(!"id" %in% names(nodes) && !identical(ids, as.character(seq_along(ids))) &&
+     !identical(ids, paste0("n", seq_along(ids) - 1)))
     nodes$id <- ids
   if(any(c("name", "label") %in% names(nodes))) {
     if(!"name" %in% names(nodes)) nodes$name <- nodes$label
@@ -836,7 +861,27 @@ read_graphml <- function(file = file.choose(), ego = TRUE) {
 read_gml <- function(file = file.choose()) {
   if(missing(file)) cli::cli_alert_success("Executing: read_gml('{file}')")
   if(!grepl("\\.gml$", file, ignore.case = TRUE)) file <- paste0(file, ".gml")
-  as_stocnet(igraph::read_graph(file, format = "gml"))
+  g <- .decode_graph_attrs(igraph::read_graph(file, format = "gml"))
+  # GML requires an id for every node, which `write_gml()` and most other
+  # writers number from 0, so an id that only counts the nodes is dropped.
+  if("id" %in% igraph::vertex_attr_names(g) &&
+     isTRUE(all(igraph::V(g)$id == seq_len(igraph::vcount(g)) - 1)))
+    g <- igraph::delete_vertex_attr(g, "id")
+  # GML has no logical type, so `write_gml()` records which were logical.
+  for (what in c("graph", "nodes", "ties")) {
+    marker <- paste0("snetlogical", what)
+    if (!marker %in% igraph::graph_attr_names(g)) next
+    for (a in igraph::graph_attr(g, marker)) {
+      if (what == "graph" && a %in% igraph::graph_attr_names(g))
+        igraph::graph_attr(g, a) <- as.logical(igraph::graph_attr(g, a))
+      if (what == "nodes" && a %in% igraph::vertex_attr_names(g))
+        igraph::vertex_attr(g, a) <- as.logical(igraph::vertex_attr(g, a))
+      if (what == "ties" && a %in% igraph::edge_attr_names(g))
+        igraph::edge_attr(g, a) <- as.logical(igraph::edge_attr(g, a))
+    }
+    g <- igraph::delete_graph_attr(g, marker)
+  }
+  as_stocnet(g)
 }
 
 #' @rdname make_read
@@ -941,8 +986,16 @@ read_gexf <- function(file = file.choose()) {
   out <- .graphml_graph(nodes, ties$el, ties$directed)
   meta <- xml2::xml_find_first(xmlfile, "/gexf/meta")
   if(!inherits(meta, "xml_missing"))
-    for(ch in xml2::xml_children(meta))
-      out <- igraph::set_graph_attr(out, xml2::xml_name(ch), xml2::xml_text(ch))
+    for(ch in xml2::xml_children(meta)) {
+      key <- xml2::xml_name(ch)
+      value <- xml2::xml_text(ch)
+      # The description is the one place GEXF has for a network's name,
+      # and `write_gexf()` writes the name there.
+      if(key == "description") key <- "name"
+      # That manynet wrote the file says nothing about the network.
+      if(key == "creator" && value == "manynet") next
+      out <- igraph::set_graph_attr(out, key, value)
+    }
   as_stocnet(out)
 }
 
@@ -1278,12 +1331,27 @@ write_pajek <- function(.data,
     filename <- paste0(getwd(), "/", object_name, ".net")
     snet_success("Writing to {.file {filename}}")
   }
-  if(!grepl("\\.paj$", filename)) filename <- paste0(filename, ".paj")
-  igraph::write_graph(as_igraph(.data),
-                      file = filename,
-                      format = "pajek",
-                      ...
-  )
+  if(!grepl("\\.(net|paj)$", filename, ignore.case = TRUE))
+    filename <- paste0(filename, ".net")
+  # igraph's writer puts every tie in one section, so a network of several
+  # layers is written here, with a section of its own for each layer.
+  if(is_multiplex(.data)) {
+    .pajek_write_layers(.data, filename)
+  } else {
+    g <- as_igraph(.data)
+    # igraph's Pajek writer labels the vertices from an 'id' attribute.
+    if(is_labelled(g)) igraph::V(g)$id <- igraph::V(g)$name
+    igraph::write_graph(g,
+                        file = filename,
+                        format = "pajek",
+                        ...
+    )
+  }
+  # Pajek names a network on its '*Network' line, and ignores a line that
+  # starts with '%', so the rest of the network's information is written as
+  # such comments, which `read_pajek()` reads back.
+  writeLines(c(.pajek_info_lines(.info_of(.data)), readLines(filename)), filename)
+  invisible(filename)
 }
 
 #' @rdname make_write
@@ -1295,7 +1363,10 @@ write_ucinet <- function(.data,
                          name) {
   object_name <- deparse(substitute(.data))
   if (missing(filename)) filename <- paste0(getwd(), "/", object_name)
-  if (missing(name)) name <- object_name
+  # The header holds a title of up to 255 characters, which is the network's
+  # name where it has one, and otherwise the name of the object.
+  if (missing(name)) name <- .info_of(.data)$name %||% object_name
+  name <- substr(as.character(name)[1], 1, 255)
   # Check to avoid overwriting files by mistake
   if (file.exists(paste(filename, ".##h", sep = ""))) {
     overwrite <- utils::askYesNo(paste("There is already a file called ", 
@@ -1412,7 +1483,7 @@ write_graphml <- function(.data,
     snet_success("Writing to {.file {filename}}")
   } 
   if(!grepl("\\.graphml$", filename)) filename <- paste0(filename, ".graphml")
-  igraph::write_graph(as_igraph(.data),
+  igraph::write_graph(.encode_graph_attrs(as_igraph(.data), "GraphML"),
                       filename,
                       format = "graphml")
 }
@@ -1430,21 +1501,39 @@ write_gml <- function(.data,
   if(!grepl("\\.gml$", filename, ignore.case = TRUE)) filename <- paste0(filename, ".gml")
   g <- as_igraph(.data)
   # The GML format keeps 'directed' for the network's own directedness, which
-  # the file already records, so an attribute of that name is dropped here
+  # the file already records. A network whose layers differ in direction
+  # names each, which the file does not record, so that is kept under another
+  # name for `read_gml()` to restore. Otherwise the attribute is dropped,
   # rather than left for igraph's writer to warn that it ignored.
-  if("directed" %in% igraph::graph_attr_names(g))
+  if("directed" %in% igraph::graph_attr_names(g)) {
+    dir <- igraph::graph_attr(g, "directed")
+    if(length(dir) > 1 || !is.null(names(dir)))
+      g <- igraph::set_graph_attr(g, "snetdirected", dir)
     g <- igraph::delete_graph_attr(g, "directed")
+  }
+  g <- .encode_graph_attrs(g, "GML")
   # igraph's GML writer warns when converting logical attributes to numeric;
-  # convert them ourselves first so the export is silent
-  for(a in igraph::graph_attr_names(g))
-    if(is.logical(igraph::graph_attr(g, a)))
-      igraph::graph_attr(g, a) <- as.integer(igraph::graph_attr(g, a))
-  for(a in igraph::vertex_attr_names(g))
-    if(is.logical(igraph::vertex_attr(g, a)))
-      igraph::vertex_attr(g, a) <- as.integer(igraph::vertex_attr(g, a))
-  for(a in igraph::edge_attr_names(g))
-    if(is.logical(igraph::edge_attr(g, a)))
-      igraph::edge_attr(g, a) <- as.integer(igraph::edge_attr(g, a))
+  # convert them ourselves first so the export is silent, and record which
+  # they were, so that `read_gml()` can make them logical again.
+  lgl_graph <- Filter(function(a) is.logical(igraph::graph_attr(g, a)),
+                      igraph::graph_attr_names(g))
+  for(a in lgl_graph)
+    igraph::graph_attr(g, a) <- as.integer(igraph::graph_attr(g, a))
+  if(length(lgl_graph))
+    g <- igraph::set_graph_attr(g, "snetlogicalgraph", .encode_one(lgl_graph))
+  lgl_nodes <- Filter(function(a) is.logical(igraph::vertex_attr(g, a)),
+                      igraph::vertex_attr_names(g))
+  lgl_ties <- Filter(function(a) is.logical(igraph::edge_attr(g, a)),
+                     igraph::edge_attr_names(g))
+  for(a in lgl_nodes)
+    igraph::vertex_attr(g, a) <- as.integer(igraph::vertex_attr(g, a))
+  for(a in lgl_ties)
+    igraph::edge_attr(g, a) <- as.integer(igraph::edge_attr(g, a))
+  if(length(lgl_nodes))
+    g <- igraph::set_graph_attr(g, "snetlogicalnodes",
+                                .encode_one(lgl_nodes))
+  if(length(lgl_ties))
+    g <- igraph::set_graph_attr(g, "snetlogicalties", .encode_one(lgl_ties))
   igraph::write_graph(g,
                       filename,
                       format = "gml",
@@ -1507,6 +1596,10 @@ write_gexf <- function(.data,
   meta <- xml2::xml_add_child(doc, "meta",
                               lastmodifieddate = format(Sys.Date()))
   xml2::xml_add_child(meta, "creator", "manynet")
+  # GEXF describes a network in its meta element, which is where its name goes.
+  gname <- .info_of(.data)$name
+  if (is.character(gname) && length(gname) == 1 && nzchar(gname))
+    xml2::xml_add_child(meta, "description", gname)
   graph <- xml2::xml_add_child(doc, "graph",
                                mode = if(dynamic) "dynamic" else "static",
                                defaultedgetype = if(is_directed(g))
@@ -1656,7 +1749,14 @@ write_dynetml <- function(.data,
   ids <- node_labels(g)
   el <- igraph::as_edgelist(g, names = FALSE)
   doc <- xml2::xml_new_root("DynamicNetwork")
-  metanetwork <- xml2::xml_add_child(doc, "MetaNetwork")
+  # A meta-network is named by its id, and holds properties, as a node does,
+  # where the rest of the network's information is written.
+  info <- .info_of(.data)
+  metanetwork <- xml2::xml_add_child(doc, "MetaNetwork",
+                                     id = if (is.character(info$name))
+                                       info$name[1] else "network")
+  .dynetml_write_properties(metanetwork, info[setdiff(names(info),
+                                                      c("name", "directed"))])
   nodesxml <- xml2::xml_add_child(metanetwork, "nodes")
   nodeclass <- xml2::xml_add_child(nodesxml, "nodeclass",
                                    type = "agent", id = "agent")
@@ -1774,7 +1874,14 @@ read_geojson <- function(file = file.choose(), junctions = TRUE,
     sub("\\.(geo)?json$", "", basename(file), ignore.case = TRUE),
     directed = FALSE)
   if(!is.null(crs)) info$crs <- crs
-  make_stocnet(info = info, nodes = nodes, ties = ties)
+  out <- make_stocnet(info = info, nodes = nodes, ties = ties)
+  # The rest of the information is added after the network is made, so that
+  # an element that does not fit the network as read is dropped, not refused.
+  for(k in setdiff(names(gj$metadata), names(info))) {
+    v <- .decode_value(gj$metadata[[k]])
+    out$info[[k]] <- if(k == "date" && is.integer(v)) as.numeric(v) else v
+  }
+  .conform_info(out)
 }
 
 # The features of a GeoJSON object, whichever of the forms it takes: a
@@ -1983,6 +2090,14 @@ write_geojson <- function(.data,
   if(!is.null(net$info$name)) out$name <- net$info$name
   if(!is.null(net$info$crs))
     out$crs <- list(type = "name", properties = list(name = net$info$crs))
+  # GeoJSON allows members of its own beside the features, so the rest of the
+  # network's information is written in one, as `write_hif()` writes it.
+  # A value with several elements, or with names, is encoded as one string.
+  rest <- net$info[setdiff(names(net$info), c("name", "crs", "directed"))]
+  rest <- rest[vapply(rest, function(v) is.atomic(v) && length(v) > 0, logical(1))]
+  if(length(rest))
+    out$metadata <- lapply(rest, function(v)
+      if(length(v) == 1 && is.null(names(v))) v else .encode_value(v))
   out$features <- feats
   writeLines(enc2utf8(jsonlite::toJSON(out, auto_unbox = TRUE, digits = NA,
                                        null = "null", na = "null")),
@@ -2044,6 +2159,8 @@ read_hif <- function(file = file.choose()) {
   names(info) <- gsub("-", "_", names(info))
   names(info)[names(info) == "title"] <- "name"
   names(info)[names(info) == "collection_date"] <- "date"
+  # JSON has one type for numbers, so a year written as 1936 reads as an integer.
+  if(is.integer(info$date)) info$date <- as.numeric(info$date)
   info$directed <- type == "directed"
   if(type == "asc") info$simplicial <- TRUE
   snet_minor_info("Read {nrow(nodes)} node{?s} and {nrow(ties)} hyperedge{?s}.")
@@ -2159,3 +2276,282 @@ write_hif <- function(.data,
 }
 
 # nocov end
+# Graph attributes in GraphML and GML ####
+
+# GraphML and GML hold one value for each graph attribute, and igraph's
+# writers keep only the first of several. A network's metadata often holds
+# several, such as the names of its modes or the direction of each layer,
+# so such a value is written as one string, which `.decode_graph_attrs()`
+# reads back: "snet:<type>:" and then the values, each percent-encoded and
+# separated by ";", with any name before an "=".
+.encode_graph_attrs <- function(g, format) {
+  # A table, such as the changes or the missing ties of a network, has no
+  # place in either format, so it is left out, and the user is told.
+  tables <- Filter(function(a) !is.atomic(igraph::graph_attr(g, a)),
+                   igraph::graph_attr_names(g))
+  if (length(tables)) {
+    snet_warn("{format} holds no tables, so {.val {tables}} {?is/are} not written.")
+    for (a in tables) g <- igraph::delete_graph_attr(g, a)
+  }
+  for (a in igraph::graph_attr_names(g)) {
+    v <- igraph::graph_attr(g, a)
+    if (!is.atomic(v) || length(v) == 0) next
+    if (length(v) == 1 && is.null(names(v))) next
+    type <- class(v)[1]
+    if (!type %in% c("character", "logical", "integer", "numeric")) next
+    g <- igraph::set_graph_attr(g, a, .encode_value(v))
+  }
+  g
+}
+
+# Encodes one value as "snet:<type>:" and its elements, each percent-encoded,
+# separated by ";", and with any name before an "=".
+.encode_value <- function(v) {
+  vals <- .pct_encode(v)
+  if (!is.null(names(v))) vals <- paste0(.pct_encode(names(v)), "=", vals)
+  paste0("snet:", class(v)[1], ":", paste(vals, collapse = ";"))
+}
+
+# Decodes a value that `.encode_value()` encoded, and returns any other as it is.
+.decode_value <- function(v) {
+  if (!is.character(v) || length(v) != 1 || is.na(v) || !startsWith(v, "snet:"))
+    return(v)
+  parts <- regmatches(v, regexec("^snet:([a-z]+):(.*)$", v))[[1]]
+  if (length(parts) != 3) return(v)
+  items <- if (nzchar(parts[3])) strsplit(parts[3], ";", fixed = TRUE)[[1]] else
+    character(0)
+  named <- length(items) > 0 && all(grepl("=", items, fixed = TRUE))
+  vals <- .pct_decode(if (named) sub("^[^=]*=", "", items) else items)
+  vals <- switch(parts[2],
+                 logical = as.logical(vals),
+                 integer = as.integer(vals),
+                 numeric = as.numeric(vals),
+                 vals)
+  if (named) names(vals) <- .pct_decode(sub("=.*$", "", items))
+  vals
+}
+
+# A list of names is encoded even where it holds only one, so that it is read
+# back as a vector of names rather than as one value.
+.encode_one <- function(x) paste0("snet:character:", paste(.pct_encode(x), collapse = ";"))
+
+.decode_graph_attrs <- function(g) {
+  for (a in igraph::graph_attr_names(g)) {
+    v <- igraph::graph_attr(g, a)
+    if (!is.character(v) || length(v) != 1 || is.na(v) ||
+        !startsWith(v, "snet:")) next
+    g <- igraph::set_graph_attr(g, a, .decode_value(v))
+  }
+  # `write_gml()` keeps the direction of each layer under another name,
+  # since GML reserves 'directed' for the network as a whole and drops the
+  # underscores from the names of attributes.
+  if ("snetdirected" %in% igraph::graph_attr_names(g)) {
+    g <- igraph::set_graph_attr(g, "directed",
+                                igraph::graph_attr(g, "snetdirected"))
+    g <- igraph::delete_graph_attr(g, "snetdirected")
+  }
+  g
+}
+
+# Every character but a letter or digit is written as "%" and its hex code,
+# so that no value can be mistaken for a separator, and a missing value is
+# written as ".NA.", which no encoded value can be.
+.pct_encode <- function(x) {
+  vapply(as.character(x), function(s) {
+    if (is.na(s)) return(".NA.")
+    chars <- strsplit(enc2utf8(s), "")[[1]]
+    keep <- grepl("^[A-Za-z0-9]$", chars)
+    chars[!keep] <- vapply(chars[!keep], function(ch)
+      paste0("%", toupper(as.character(charToRaw(ch))), collapse = ""), "")
+    paste(chars, collapse = "")
+  }, "", USE.NAMES = FALSE)
+}
+
+.pct_decode <- function(x) {
+  vapply(x, function(s) {
+    if (identical(s, ".NA.")) return(NA_character_)
+    out <- utils::URLdecode(s)
+    Encoding(out) <- "UTF-8"
+    out
+  }, "", USE.NAMES = FALSE)
+}
+
+# Pajek ####
+
+# Whether a Pajek file holds one network as lists, with no matrices,
+# partitions, or vectors, which `.pajek_read_simple()` reads.
+.pajek_is_simple <- function(lines) {
+  stars <- tolower(sub("^\\s*\\*(\\S+).*$", "\\1",
+                       grep("^\\s*\\*", lines, value = TRUE)))
+  all(stars %in% c("network", "vertices", "arcs", "edges")) &&
+    sum(stars == "vertices") == 1 && sum(stars == "network") <= 1
+}
+
+.pajek_read_simple <- function(lines) {
+  info <- .pajek_info_read(lines)
+  lines <- trimws(lines)
+  lines <- lines[nzchar(lines) & !startsWith(lines, "%")]
+  star <- startsWith(lines, "*")
+  section <- cumsum(star)
+  heads <- tolower(sub("^\\*(\\S+).*$", "\\1", lines))
+  rest <- function(i) trimws(sub("^\\*\\S+", "", lines[i]))
+  # The vertices: their number, the number in the first mode where there are
+  # two, and a label for each vertex where the file gives one.
+  vl <- which(star & heads == "vertices")
+  dims <- suppressWarnings(as.integer(strsplit(rest(vl), "\\s+")[[1]]))
+  n <- dims[1]
+  n1 <- if (length(dims) > 1 && !is.na(dims[2])) dims[2] else NA
+  labels <- rep(NA_character_, n)
+  for (r in lines[section == section[vl] & !star]) {
+    tok <- scan(text = r, what = "character", quiet = TRUE)
+    if (length(tok) > 1) labels[as.integer(tok[1])] <- tok[2]
+  }
+  # The ties, in sections of arcs (directed) or edges (undirected).
+  # A section headed, say, `*Arcs :1 "advice"` holds one relation.
+  ties <- lapply(which(star & heads %in% c("arcs", "edges")), function(s) {
+    rows <- lines[section == section[s] & !star]
+    if (!length(rows)) return(NULL)
+    tok <- lapply(rows, function(r) scan(text = r, what = "character",
+                                          quiet = TRUE))
+    rel <- regmatches(rest(s), regexec('"([^"]*)"', rest(s)))[[1]]
+    data.frame(from = as.integer(vapply(tok, `[`, "", 1)),
+               to = as.integer(vapply(tok, `[`, "", 2)),
+               weight = suppressWarnings(as.numeric(
+                 vapply(tok, function(x) if (length(x) > 2) x[3] else "1", ""))),
+               layer = if (length(rel) > 1) rel[2] else NA_character_,
+               arc = heads[s] == "arcs")
+  })
+  ties <- do.call(rbind, ties)
+  if (is.null(ties))
+    ties <- data.frame(from = integer(0), to = integer(0), weight = numeric(0),
+                       layer = character(0), arc = logical(0))
+  # The section headers give the direction, even of a section with no ties.
+  directed <- any(heads[star] == "arcs")
+  # Where the relations are named, the direction of each is recorded,
+  # as a 'stocnet' records the direction of each layer.
+  layer_dir <- if (any(!is.na(ties$layer)))
+    tapply(ties$arc, ties$layer, any)[unique(stats::na.omit(ties$layer))] else NULL
+  # In a network with both, an edge is an arc each way.
+  if (directed && any(!ties$arc)) {
+    back <- ties[!ties$arc, ]
+    back[c("from", "to")] <- back[c("to", "from")]
+    ties <- rbind(ties, back)
+  }
+  ties$arc <- NULL
+  if (all(is.na(ties$weight) | ties$weight == 1)) ties$weight <- NULL
+  if (all(is.na(ties$layer))) ties$layer <- NULL
+  vertices <- data.frame(name = as.character(seq_len(n)))
+  if (!is.na(n1)) vertices$type <- seq_len(n) > n1
+  ties$from <- as.character(ties$from)
+  ties$to <- as.character(ties$to)
+  g <- igraph::graph_from_data_frame(ties, directed = directed,
+                                     vertices = vertices)
+  if (any(!is.na(labels))) {
+    labels[is.na(labels)] <- as.character(which(is.na(labels)))
+    igraph::V(g)$name <- labels
+  } else g <- igraph::delete_vertex_attr(g, "name")
+  nl <- which(star & heads == "network")
+  if (length(nl) && nzchar(rest(nl)))
+    g <- igraph::set_graph_attr(g, "name", rest(nl))
+  if (!is.null(layer_dir))
+    g <- igraph::set_graph_attr(g, "directed",
+                                stats::setNames(as.logical(layer_dir),
+                                                names(layer_dir)))
+  # The direction is read from the ties, which the comments do not override.
+  for (k in setdiff(names(info), "directed"))
+    g <- igraph::set_graph_attr(g, k, info[[k]])
+  as_stocnet(g)
+}
+
+# The information of any network, read as a 'stocnet' records it.
+.info_of <- function(.data) {
+  if (inherits(.data, "stocnet")) .data$info else as_stocnet(.data)$info
+}
+
+# The '*Network' line names the network, and a comment line
+# '% snet <key> <value>' holds each other element of its information,
+# encoded as `.encode_graph_attrs()` encodes them.
+.pajek_info_lines <- function(info) {
+  info <- info[vapply(info, function(v) is.atomic(v) && length(v) > 0, logical(1))]
+  info <- info[setdiff(names(info), "directed")]
+  head <- if (is.character(info$name) && length(info$name) == 1)
+    paste("*Network", info$name) else character(0)
+  rest <- info[setdiff(names(info), "name")]
+  c(head, vapply(names(rest), function(k)
+    paste("% snet", k, .encode_value(rest[[k]])), ""))
+}
+
+.pajek_info_read <- function(lines) {
+  info <- list()
+  for (l in grep("^\\s*% snet \\S+ ", lines, value = TRUE)) {
+    parts <- strsplit(trimws(sub("^\\s*% snet ", "", l)), " ", fixed = TRUE)[[1]]
+    info[[parts[1]]] <- .decode_value(paste(parts[-1], collapse = " "))
+  }
+  info
+}
+
+
+# Writes each layer of a network as a relation of its own, in a section
+# headed `*Arcs :k "layer"` where the layer is directed or `*Edges` where not.
+.pajek_write_layers <- function(.data, filename) {
+  x <- as_stocnet(.data)
+  n <- net_nodes(x)
+  head <- paste("*Vertices", n)
+  if (is_twomode(x)) {
+    second <- as.logical(node_is_mode(x))
+    # Pajek counts the first mode first, so the nodes are put in that order.
+    if (is.unsorted(second)) {
+      x <- arrange_nodes(x, !!second)
+      second <- sort(second)
+    }
+    head <- paste(head, sum(!second))
+  }
+  vlines <- if (is_labelled(x))
+    sprintf('%d "%s"', seq_len(n), gsub('"', "'", node_names(x))) else
+      character(0)
+  ties <- x$ties
+  layers <- unique(ties$layer)
+  directed <- x$info$directed
+  out <- c(head, vlines)
+  for (k in seq_along(layers)) {
+    lt <- ties[ties$layer == layers[k], ]
+    dir <- if (!is.null(names(directed)) && layers[k] %in% names(directed))
+      directed[[layers[k]]] else isTRUE(directed[1])
+    w <- if ("weight" %in% names(lt)) paste0(" ", lt$weight) else ""
+    out <- c(out, sprintf('*%s :%d "%s"', if (dir) "Arcs" else "Edges", k,
+                          layers[k]),
+             paste0(lt$from, " ", lt$to, w))
+  }
+  writeLines(out, filename)
+  filename
+}
+
+# DyNetML ####
+
+# Writes each element of a network's information as a property, with its
+# type, encoding any that holds several values as `.encode_value()` does.
+.dynetml_write_properties <- function(parent, info) {
+  info <- info[vapply(info, function(v) is.atomic(v) && length(v) > 0, logical(1))]
+  if (!length(info)) return(invisible(parent))
+  props <- xml2::xml_add_child(parent, "properties")
+  for (k in names(info)) {
+    v <- info[[k]]
+    simple <- length(v) == 1 && is.null(names(v))
+    type <- if (!simple) "snet" else
+      switch(class(v)[1], numeric = "double", integer = "integer",
+             logical = "boolean", "string")
+    xml2::xml_add_child(props, "property", name = k, type = type,
+                        value = if (simple) as.character(v) else .encode_value(v))
+  }
+  invisible(parent)
+}
+
+.dynetml_value <- function(value, type) {
+  if (is.na(value)) return(NA)
+  switch(if (is.na(type)) "string" else type,
+         snet = .decode_value(value),
+         double = as.numeric(value),
+         integer = as.integer(value),
+         boolean = as.logical(value),
+         value)
+}

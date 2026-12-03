@@ -75,6 +75,7 @@ Below are the currently implemented S3 methods for these functions:
 add_tie_attribute             *       *      *       *          
 arrange_ties                          *              *         *
 delete_tie_attribute          *       *      *                  
+join_ties                             *              *          
 mutate_ties                           *              *         *
 rename_ties                   *       *              *         *
 select_ties                   *       *              *         *
