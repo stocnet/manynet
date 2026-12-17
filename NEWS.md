@@ -13,6 +13,8 @@
 
 ## Modifying
 
+- Improved `to_mode()` to weight each tie by 1/`position` where ties are unweighted
+  - Counts the first author of a work from `collect_bibliography()` most (closes #204)
 - Fixed `to_blockmodel()` failing on a cognitive social structure
   - Blocks its locally aggregated structure, where `{netrics}` finds memberships
 - Updated `impute_ties()` documentation with the sections its arguments cite

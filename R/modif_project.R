@@ -215,6 +215,20 @@ NULL
 #'   In general, "disagreement" adds \eqn{|s_1 - s_2|/r},
 #'   where \eqn{r} is the range of the scale.
 #'
+#'   Some networks give the order of the members of a node,
+#'   such as the authors of a work, in a `position` column of the ties,
+#'   1 for the first.
+#'   [collect_bibliography()] gives one.
+#'   Where the ties have no `weight` column,
+#'   the measures that read weights weight each tie by 1/`position` first.
+#'   So the first author of a work counts more than the second,
+#'   and "count" adds \eqn{1/(ij)} for the authors at positions \eqn{i}
+#'   and \eqn{j} of each shared work.
+#'   A tie without a position keeps a weight of 1.
+#'   To project without the positions, add a `weight` column first,
+#'   for example with `mutate_ties(.data, weight = 1)`.
+#'   The order of the rows of the ties is never read as a position.
+#'
 #'   To weight a two-mode network of documents and terms
 #'   before the projection, use `to_normalised(rule = "tfidf")`.
 #' @seealso [to_proximity()], which uses the same measures on a one-mode
@@ -344,6 +358,27 @@ to_mode1.matrix <- function(.data, similarity = c("count", "jaccard", "rand", "p
   igraph::set_edge_attr(.data, "weight", value = abs(weight))
 }
 
+# A 'position' column gives the order of the members of a node of the other
+# mode, such as the authors of a work, 1 for the first. Where the ties have no
+# 'weight' of their own, each tie is weighted by 1/position before projecting,
+# so that the first member counts more than the next. A tie without a position
+# is not discounted. A 'weight' column, even of ones, keeps the order out.
+# The binary and stance measures do not read these weights, so they are not
+# given them, and the order of the ties alone is never read as a sequence.
+.position_weights <- function(.data, similarity){
+  position <- igraph::edge_attr(.data, "position")
+  if(is.null(position) || "weight" %in% igraph::edge_attr_names(.data) ||
+     similarity %in% c(.proj_binary, .proj_stance)) return(.data)
+  if(!is.numeric(position) || any(position <= 0, na.rm = TRUE))
+    snet_abort("The {.var position} of each tie must be a positive number,",
+               "1 for the first member.",
+               "Add a {.var weight} column to project without the positions.")
+  snet_info("Weighting each tie by 1/{.var position} before projecting.",
+            "Add a {.var weight} column to project without the positions.")
+  igraph::set_edge_attr(.data, "weight",
+                        value = ifelse(is.na(position), 1, 1 / position))
+}
+
 #' @export
 to_mode1.igraph <- function(.data, similarity = c("count", "jaccard", "rand", "pearson", "yule",
                                  "match", "overlap", "crossmin", "maxcrossmin",
@@ -354,6 +389,7 @@ to_mode1.igraph <- function(.data, similarity = c("count", "jaccard", "rand", "p
                                  "agreement", "disagreement", "signed",
                                  "activity", "association", "fractional")) {
   similarity <- match.arg(similarity)
+  .data <- .position_weights(.data, similarity)
   if(similarity == "count") .data <- .unsigned_count(.data)
   if(similarity == "count" && .simple_count(.data))
     igraph::bipartite_projection(.data)$proj1 else {
@@ -496,6 +532,7 @@ to_mode2.igraph <- function(.data, similarity = c("count", "jaccard", "rand", "p
                                  "agreement", "disagreement", "signed",
                                  "activity", "association", "fractional")) {
   similarity <- match.arg(similarity)
+  .data <- .position_weights(.data, similarity)
   if(similarity == "count") .data <- .unsigned_count(.data)
   if(similarity == "count" && .simple_count(.data))
     igraph::bipartite_projection(.data)$proj2 else {
