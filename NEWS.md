@@ -7,10 +7,17 @@
   - Fixed dropping the labels and attributes of the nodes
   - Fixed drawing without end on a dense degree sequence, such as `ison_networkers`
 
+## Coercion
+
+- Updated `as_missinglist()` documentation to name the four types the same way
+
 ## Modifying
 
 - Fixed `to_blockmodel()` failing on a cognitive social structure
   - Blocks its locally aggregated structure, where `{netrics}` finds memberships
+- Updated `impute_ties()` documentation with the sections its arguments cite
+  - Added a section on the rules for ties and node attributes
+  - Added a section on the four types of missing data
 
 # manynet 2.5.1
 

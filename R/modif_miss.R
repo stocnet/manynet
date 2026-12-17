@@ -22,6 +22,70 @@
 #'   If there is nothing to impute,
 #'   the network data is returned unaltered and no warning is given,
 #'   so that these functions can be used to ensure conformance.
+#' @section Four types of missing data:
+#'   Data can be missing from a network in four ways,
+#'   as `as_missinglist()` also explains:
+#'
+#'   1. **Absent node**: a node was not in the network at the time,
+#'   as its 'active' column records.
+#'   Its ties could never have been observed,
+#'   so they are passed over and never imputed.
+#'   2. **Non-response** (`"nonresponse"`): a node was in the network but did
+#'   not report its ties, as its 'na' column records.
+#'   Its outgoing ties are missing in a directed layer,
+#'   and all of its ties in an undirected layer.
+#'   3. **Missing tie** (`"unrecorded"`): both nodes were there and
+#'   reporting, but a particular tie was not observed,
+#'   such as one name a respondent skipped.
+#'   The network holds these in its missings component.
+#'   4. **Missing value** (`"incomplete"`): a tie or a node was observed,
+#'   but a value of it was not, such as the weight of a tie or the age of a
+#'   node. This is recorded as an `NA` in the ties or nodes component.
+#'
+#'   `which` selects among the three kinds of tie that can be imputed:
+#'   non-response, missing ties, and missing tie values.
+#'   `impute_nodes()` imputes missing node values.
+#'   Only a stocnet records why each tie is missing,
+#'   so the other classes impute non-response and missing ties together.
+#' @section Rules:
+#'   Whether a missing tie exists is decided by one of these rules,
+#'   which apply to `"nonresponse"` and `"unrecorded"` ties:
+#'
+#'   - `"zero"`: the tie is taken to be absent.
+#'   This is the most common treatment, and it biases density,
+#'   reciprocity, and degree downwards in proportion to the ties missing.
+#'   - `"density"`: the tie is present with a probability equal to the
+#'   density of the ties that were observed.
+#'   - `"reciprocity"`: the tie is present with the probability that a tie is
+#'   reciprocated, where the other node reported a tie back,
+#'   and with the probability that it is not, where the other node reported
+#'   none. This needs a directed network.
+#'   - `"indegree"`: the tie is present with the probability that the nodes
+#'   that reported named its receiver,
+#'   so that ties to popular nodes are more often imputed.
+#'
+#'   The rules other than "zero" draw at random within each layer and moment,
+#'   so set a seed to repeat a result.
+#'
+#'   The value of an incomplete tie is decided by one of these rules,
+#'   which apply to `"incomplete"` ties:
+#'
+#'   - `"zero"`: the value is set to zero.
+#'   - `"mean"`, `"median"`, or `"modal"`: the value is set to that statistic
+#'   of the values observed.
+#'
+#'   A rule that does not suit some of the states selected leaves those ties
+#'   as they are and says so.
+#'
+#'   The value of an incomplete node attribute is decided by one of these rules:
+#'
+#'   - `"modal"`, `"mean"`, or `"median"`: the value is set to that statistic
+#'   of the values observed for that attribute.
+#'   A categorical attribute takes its modal value under any of these three.
+#'   - `"neighbourhood"`: the value is set to the mean,
+#'   or for a categorical attribute the modal value,
+#'   of the values observed among the node's neighbours,
+#'   or of the whole network where the node has no observed neighbour.
 #' @section What is recorded:
 #'   Imputation manufactures data, so what was imputed, how much of it, and by
 #'   which rule is recorded under the "imputation" name of the network's
@@ -51,7 +115,7 @@
 #'   By default "zero".
 #' @param which Which of the states a tie can be in to impute,
 #'   one or more of "nonresponse", "unrecorded", and "incomplete".
-#'   See the four states section.
+#'   See the section on the four types of missing data.
 #'   By default all three.
 #' @param attribute A character vector naming the node attributes to impute.
 #'   By default NULL, which imputes every attribute that holds a missing value.
