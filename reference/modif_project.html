@@ -37,7 +37,7 @@ such as the maximal cliques of a one-mode network.
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">manynet</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.2</span>
       </span>
     </div>
 
@@ -390,6 +390,19 @@ Two ties with the same value add 1 to "agreement".
 Two ties at the two ends of the scale add 1 to "disagreement".
 In general, "disagreement" adds \(|s_1 - s_2|/r\),
 where \(r\) is the range of the scale.</p>
+<p>Some networks give the order of the members of a node,
+such as the authors of a work, in a <code>position</code> column of the ties,
+1 for the first.
+<code><a href="make_bibliography.html">collect_bibliography()</a></code> gives one.
+Where the ties have no <code>weight</code> column,
+the measures that read weights weight each tie by 1/<code>position</code> first.
+So the first author of a work counts more than the second,
+and "count" adds \(1/(ij)\) for the authors at positions \(i\)
+and \(j\) of each shared work.
+A tie without a position keeps a weight of 1.
+To project without the positions, add a <code>weight</code> column first,
+for example with <code>mutate_ties(.data, weight = 1)</code>.
+The order of the rows of the ties is never read as a position.</p>
 <p>To weight a two-mode network of documents and terms
 before the projection, use <code>to_normalised(rule = "tfidf")</code>.</p>
     </div>

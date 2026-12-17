@@ -17,7 +17,7 @@
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">manynet</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.2</span>
       </span>
     </div>
 
@@ -88,6 +88,36 @@
       <small>Source: <a href="https://github.com/stocnet/manynet/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="page-header" data-toc-text="2.5.2" id="manynet-252">manynet 2.5.2<a class="anchor" aria-label="anchor" href="#manynet-252"></a></h2>
+<div class="section level3">
+<h3 id="making-2-5-2">Making<a class="anchor" aria-label="anchor" href="#making-2-5-2"></a></h3>
+<ul><li>Improved <code><a href="../reference/make_random.html">generate_degree()</a></code> for two-mode networks and dense networks
+<ul><li>Fixed returning a two-mode network as directed</li>
+<li>Fixed dropping the labels and attributes of the nodes</li>
+<li>Fixed drawing without end on a dense degree sequence, such as <code>ison_networkers</code>
+</li>
+</ul></li>
+</ul></div>
+<div class="section level3">
+<h3 id="coercion-2-5-2">Coercion<a class="anchor" aria-label="anchor" href="#coercion-2-5-2"></a></h3>
+<ul><li>Updated <code><a href="../reference/coerce_list.html">as_missinglist()</a></code> documentation to name the four types the same way</li>
+</ul></div>
+<div class="section level3">
+<h3 id="modifying-2-5-2">Modifying<a class="anchor" aria-label="anchor" href="#modifying-2-5-2"></a></h3>
+<ul><li>Improved <code><a href="../reference/modif_project.html">to_mode()</a></code> to weight each tie by 1/<code>position</code> where ties are unweighted
+<ul><li>Counts the first author of a work from <code><a href="../reference/make_bibliography.html">collect_bibliography()</a></code> most (closes <a href="https://github.com/stocnet/manynet/issues/204" class="external-link">#204</a>)</li>
+<li>Fixed returning a weighted two-mode network with a <code>layer</code> column unprojected</li>
+</ul></li>
+<li>Fixed <code><a href="../reference/modif_scope.html">to_blockmodel()</a></code> failing on a cognitive social structure
+<ul><li>Blocks its locally aggregated structure, where <a href="https://stocnet.github.io/netrics/" class="external-link">netrics</a> finds memberships</li>
+</ul></li>
+<li>Updated <code><a href="../reference/modif_miss.html">impute_ties()</a></code> documentation with the sections its arguments cite
+<ul><li>Added a section on the rules for ties and node attributes</li>
+<li>Added a section on the four types of missing data</li>
+</ul></li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="page-header" data-toc-text="2.5.1" id="manynet-251">manynet 2.5.1<a class="anchor" aria-label="anchor" href="#manynet-251"></a></h2>
 <div class="section level3">

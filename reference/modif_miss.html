@@ -34,7 +34,7 @@ so that these functions can be used to ensure conformance."><meta property="og:i
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">manynet</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.2</span>
       </span>
     </div>
 
@@ -163,7 +163,7 @@ By default "zero".</p></dd>
 <dt id="arg-which">which<a class="anchor" aria-label="anchor" href="#arg-which"></a></dt>
 <dd><p>Which of the states a tie can be in to impute,
 one or more of "nonresponse", "unrecorded", and "incomplete".
-See the four states section.
+See the section on the four types of missing data.
 By default all three.</p></dd>
 
 
@@ -188,6 +188,65 @@ or NULL to leave the nodes alone.</p></dd>
 modified as explained in the function description, details, or section.
 Functions that split a network return a list of such objects.</p>
     </div>
+    <div id="four-types-of-missing-data">
+    <h2>Four types of missing data</h2>
+
+
+<p>Data can be missing from a network in four ways,
+as <code><a href="coerce_list.html">as_missinglist()</a></code> also explains:</p><ol><li><p><strong>Absent node</strong>: a node was not in the network at the time,
+as its 'active' column records.
+Its ties could never have been observed,
+so they are passed over and never imputed.</p></li>
+<li><p><strong>Non-response</strong> (<code>"nonresponse"</code>): a node was in the network but did
+not report its ties, as its 'na' column records.
+Its outgoing ties are missing in a directed layer,
+and all of its ties in an undirected layer.</p></li>
+<li><p><strong>Missing tie</strong> (<code>"unrecorded"</code>): both nodes were there and
+reporting, but a particular tie was not observed,
+such as one name a respondent skipped.
+The network holds these in its missings component.</p></li>
+<li><p><strong>Missing value</strong> (<code>"incomplete"</code>): a tie or a node was observed,
+but a value of it was not, such as the weight of a tie or the age of a
+node. This is recorded as an <code>NA</code> in the ties or nodes component.</p></li>
+</ol><p><code>which</code> selects among the three kinds of tie that can be imputed:
+non-response, missing ties, and missing tie values.
+<code>impute_nodes()</code> imputes missing node values.
+Only a stocnet records why each tie is missing,
+so the other classes impute non-response and missing ties together.</p>
+    </div>
+    <div id="rules">
+    <h2>Rules</h2>
+
+
+<p>Whether a missing tie exists is decided by one of these rules,
+which apply to <code>"nonresponse"</code> and <code>"unrecorded"</code> ties:</p><ul><li><p><code>"zero"</code>: the tie is taken to be absent.
+This is the most common treatment, and it biases density,
+reciprocity, and degree downwards in proportion to the ties missing.</p></li>
+<li><p><code>"density"</code>: the tie is present with a probability equal to the
+density of the ties that were observed.</p></li>
+<li><p><code>"reciprocity"</code>: the tie is present with the probability that a tie is
+reciprocated, where the other node reported a tie back,
+and with the probability that it is not, where the other node reported
+none. This needs a directed network.</p></li>
+<li><p><code>"indegree"</code>: the tie is present with the probability that the nodes
+that reported named its receiver,
+so that ties to popular nodes are more often imputed.</p></li>
+</ul><p>The rules other than "zero" draw at random within each layer and moment,
+so set a seed to repeat a result.</p>
+<p>The value of an incomplete tie is decided by one of these rules,
+which apply to <code>"incomplete"</code> ties:</p><ul><li><p><code>"zero"</code>: the value is set to zero.</p></li>
+<li><p><code>"mean"</code>, <code>"median"</code>, or <code>"modal"</code>: the value is set to that statistic
+of the values observed.</p></li>
+</ul><p>A rule that does not suit some of the states selected leaves those ties
+as they are and says so.</p>
+<p>The value of an incomplete node attribute is decided by one of these rules:</p><ul><li><p><code>"modal"</code>, <code>"mean"</code>, or <code>"median"</code>: the value is set to that statistic
+of the values observed for that attribute.
+A categorical attribute takes its modal value under any of these three.</p></li>
+<li><p><code>"neighbourhood"</code>: the value is set to the mean,
+or for a categorical attribute the modal value,
+of the values observed among the node's neighbours,
+or of the whole network where the node has no observed neighbour.</p></li>
+</ul></div>
     <div id="what-is-recorded">
     <h2>What is recorded</h2>
 

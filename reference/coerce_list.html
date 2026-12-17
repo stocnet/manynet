@@ -31,7 +31,7 @@ For coercion into a matrix, see as_matrix()."><meta property="og:image" content=
       </button>
       <span class="navbar-brand">
         <a class="navbar-link" href="../index.html">manynet</a>
-        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.1</span>
+        <span class="version label label-default" data-toggle="tooltip" data-placement="bottom" title="Released version">2.5.2</span>
       </span>
     </div>
 
@@ -206,7 +206,7 @@ a <strong>missing</strong> tie is one that could have been observed but was not.
 There are four different reasons a tie could be missing,
 and they are treated differently depending on the context.</p>
 <p>First, there are the nodal reasons a tie could be missing,
-which are recorded in the nodes and changes components.</p><ol><li><p><strong>Non-availability</strong>. A node was not in the network and so cannot
+which are recorded in the nodes and changes components.</p><ol><li><p><strong>Absent node</strong>. A node was not in the network and so cannot
 send or receive ties.
 This is recorded in the 'active' column of the nodes component,
 and can change over time through the changes component.
@@ -218,11 +218,11 @@ and can also change over time through the changes component.
 Note that this renders only outgoing ties missing for a directed layer,
 and both directions for an undirected layer.</p></li>
 </ol><p>Second, a tie might be missing or missing some information,
-even though both nodes were in the network. This is recorded in the ties.</p><ol><li><p><strong>Unobserved tie</strong>. One or more specific ties could have been reported
+even though both nodes were in the network. This is recorded in the ties.</p><ol><li><p><strong>Missing tie</strong>. One or more specific ties could have been reported
 and were not, such as one name a respondent skipped.
 These are held in the missings component,
 as a tibble of 'from' and 'to', with 'layer' and 'time' where available.</p></li>
-<li><p><strong>Unobserved weight</strong>. One or more ties are reported as existing,
+<li><p><strong>Missing value</strong>. One or more ties are reported as existing,
 but the strength of the tie is not known.
 This is recorded as an <code>NA</code> in the 'weight' column of the ties component.</p></li>
 </ol><p>Note that missing ties are not ties.
@@ -265,9 +265,9 @@ A matrix holds each as a missing cell.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 4    C  G</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 5    C  H</span>
 <span class="r-in"><span><span class="fu"><a href="coerce_graph.html">as_igraph</a></span><span class="op">(</span><span class="va">test</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> IGRAPH 6058841 UN-B 6 5 -- </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> IGRAPH 6a5d65c UN-B 6 5 -- </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> + attr: name (v/c), type (v/l)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> + edges from 6058841 (vertex names):</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> + edges from 6a5d65c (vertex names):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] A--I B--G B--I C--G C--H</span>
 <span class="r-in"><span><span class="fu"><a href="coerce_graph.html">as_tidygraph</a></span><span class="op">(</span><span class="va">test</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tbl_graph: 6 nodes and 5 edges</span></span>
