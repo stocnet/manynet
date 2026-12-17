@@ -1,3 +1,27 @@
+# manynet 2.5.2
+
+## Making
+
+- Improved `generate_degree()` for two-mode networks and dense networks
+  - Fixed returning a two-mode network as directed
+  - Fixed dropping the labels and attributes of the nodes
+  - Fixed drawing without end on a dense degree sequence, such as `ison_networkers`
+
+## Coercion
+
+- Updated `as_missinglist()` documentation to name the four types the same way
+
+## Modifying
+
+- Improved `to_mode()` to weight each tie by 1/`position` where ties are unweighted
+  - Counts the first author of a work from `collect_bibliography()` most (closes #204)
+  - Fixed returning a weighted two-mode network with a `layer` column unprojected
+- Fixed `to_blockmodel()` failing on a cognitive social structure
+  - Blocks its locally aggregated structure, where `{netrics}` finds memberships
+- Updated `impute_ties()` documentation with the sections its arguments cite
+  - Added a section on the rules for ties and node attributes
+  - Added a section on the four types of missing data
+
 # manynet 2.5.1
 
 ## Package

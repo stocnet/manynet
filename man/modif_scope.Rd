@@ -246,6 +246,12 @@ same class as the input: a blockmodel matrix of summarised block content
 for matrix input, and the corresponding weighted network otherwise.
 Memberships are usually obtained from one of the \verb{node_in_*()} functions
 in \code{{netrics}}.
+
+A cognitive social structure (see \code{\link[=is_cognitive]{is_cognitive()}}) holds a report of the
+whole network from each node, so it is first reduced to its locally
+aggregated structure, where a tie exists if both of its ends report it,
+as \code{to_firsthand()} does and as the \code{{netrics}} functions that find the
+memberships do.
 }
 
 \examples{

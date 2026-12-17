@@ -322,6 +322,20 @@ Two ties at the two ends of the scale add 1 to "disagreement".
 In general, "disagreement" adds \eqn{|s_1 - s_2|/r},
 where \eqn{r} is the range of the scale.
 
+Some networks give the order of the members of a node,
+such as the authors of a work, in a \code{position} column of the ties,
+1 for the first.
+\code{\link[=collect_bibliography]{collect_bibliography()}} gives one.
+Where the ties have no \code{weight} column,
+the measures that read weights weight each tie by 1/\code{position} first.
+So the first author of a work counts more than the second,
+and "count" adds \eqn{1/(ij)} for the authors at positions \eqn{i}
+and \eqn{j} of each shared work.
+A tie without a position keeps a weight of 1.
+To project without the positions, add a \code{weight} column first,
+for example with \code{mutate_ties(.data, weight = 1)}.
+The order of the rows of the ties is never read as a position.
+
 To weight a two-mode network of documents and terms
 before the projection, use \code{to_normalised(rule = "tfidf")}.
 }

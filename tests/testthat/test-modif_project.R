@@ -313,3 +313,33 @@ test_that("to_mobility stops when a person holds two places at one time", {
   expect_error(to_mobility(twice_panel), "one place at a time")
   expect_error(to_mobility(ison_adolescents), "two modes")
 })
+
+test_that("a projection weights the ties by their position", {
+  bib <- make_stocnet(info = list(directed = FALSE,
+                                  modes = c("authors", "works")),
+    nodes = data.frame(label = c("A", "B", "C", "w1", "w2"),
+                       mode = c(rep("authors", 3), rep("works", 2))),
+    ties = data.frame(from = c(1, 2, 3, 2, 3), to = c(4, 4, 4, 5, 5),
+                      position = c(1, 2, 3, 1, 2)))
+  # B and C are second and third on w1, and first and second on w2
+  m1 <- as_matrix(to_mode1(bib))
+  expect_equal(m1["A", "B"], 1/2)
+  expect_equal(m1["B", "C"], 1/6 + 1/2)
+  expect_equal(as_matrix(to_mode1(as_igraph(bib))), m1)
+  expect_equal(as_matrix(to_mode2(bib))["w1", "w2"], 1/2 + 1/6)
+  # a weight column, even of ones, keeps the positions out
+  ones <- as_matrix(to_mode1(mutate_ties(bib, weight = 1)))
+  expect_equal(ones["B", "C"], 2)
+  # the binary measures do not read the positions
+  expect_no_warning(to_mode1(bib, "jaccard"))
+  # the order of the rows is not a position
+  expect_equal(as_matrix(to_mode1(ison_southern_women)),
+               as_matrix(igraph::bipartite_projection(
+                 as_igraph(ison_southern_women))$proj1))
+  # a layer column does not keep a weighted network from being projected
+  layered <- mutate_ties(bib, layer = "authored")
+  expect_equal(as_matrix(to_mode1(layered)), m1)
+  bad <- bib
+  bad$ties$position[1] <- 0
+  expect_error(to_mode1(bad), "positive")
+})

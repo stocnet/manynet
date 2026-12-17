@@ -1344,8 +1344,9 @@ test_that("bibliometrix records are read as a network by every function", {
   # and give back a stocnet, since the records cannot be rebuilt
   expect_s3_class(to_layer(records, "cites"), "stocnet")
   expect_s3_class(to_undirected(records), "stocnet")
+  # the first and second authors of one work, weighted by their positions
   expect_equal(as_matrix(to_mode(records, "authors", through = "works"))[
-    "SMITH J", "JONES K"], 1)
+    "SMITH J", "JONES K"], 1/2)
 })
 
 test_that("as_monan rebuilds the mobility data of MoNAn", {

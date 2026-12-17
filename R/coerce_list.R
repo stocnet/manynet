@@ -388,7 +388,7 @@ as_globallist.data.frame <- function(.data) NULL
 #'
 #'   First, there are the nodal reasons a tie could be missing, 
 #'   which are recorded in the nodes and changes components.
-#'   1. **Non-availability**. A node was not in the network and so cannot
+#'   1. **Absent node**. A node was not in the network and so cannot
 #'   send or receive ties.
 #'   This is recorded in the 'active' column of the nodes component,
 #'   and can change over time through the changes component.
@@ -402,11 +402,11 @@ as_globallist.data.frame <- function(.data) NULL
 #'   
 #'   Second, a tie might be missing or missing some information,
 #'   even though both nodes were in the network. This is recorded in the ties.
-#'   1. **Unobserved tie**. One or more specific ties could have been reported
+#'   1. **Missing tie**. One or more specific ties could have been reported
 #'   and were not, such as one name a respondent skipped.
 #'   These are held in the missings component,
 #'   as a tibble of 'from' and 'to', with 'layer' and 'time' where available.
-#'   2. **Unobserved weight**. One or more ties are reported as existing,
+#'   2. **Missing value**. One or more ties are reported as existing,
 #'   but the strength of the tie is not known. 
 #'   This is recorded as an `NA` in the 'weight' column of the ties component.
 #'

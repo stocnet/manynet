@@ -316,6 +316,19 @@ test_that("to_blockmodel handles two-mode memberships that are not 1...k", {
                c(2L, 1L))
 })
 
+test_that("to_blockmodel blocks a cognitive social structure by its firsthand reports", {
+  # regression test: a cognitive social structure is an array as a matrix,
+  # which to_blockmodel() used to reject as not manynet-compatible
+  css <- to_layer(ison_hightech, "advice")
+  membs <- rep(1:3, length.out = net_nodes(css))
+  out <- to_blockmodel(css, membs)
+  expect_equal(as_matrix(out), as_matrix(to_blockmodel(to_firsthand(css), membs)))
+  expect_equal(dim(as_matrix(out)), c(3L, 3L))
+  expect_equal(as_infolist(out)$transformations$aggregation,
+               c("locally aggregated reports (min)", "nodes into 3 blocks (mean)"))
+  expect_s3_class(to_blockmodel(as_igraph(css), membs), "igraph")
+})
+
 test_that("to_blockmodel expects one membership vector across both modes", {
   sw <- as_matrix(ison_southern_women)
   expect_error(to_blockmodel(sw, c(rep(1, 9), rep(2, 9))), "length 32")
