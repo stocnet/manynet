@@ -1608,8 +1608,10 @@ to_concepts.matrix <- function(.data){
 .project_graph <- function(.data, which, similarity){
   if(similarity %in% .proj_rules)
     return(.project_levels(.proj_levels_ties(.data, which), similarity))
-  if(which == 1L) to_mode1(as_matrix(.data), similarity) else
-    to_mode2(as_matrix(.data), similarity)
+  # The network is two-mode here, but a 'layer' column would otherwise make
+  # `as_matrix()` give the square adjacency matrix, which is not projected.
+  if(which == 1L) to_mode1(as_matrix(.data, twomode = TRUE), similarity) else
+    to_mode2(as_matrix(.data, twomode = TRUE), similarity)
 }
 
 # Projects the matrix `X`, whose rows are the mode being projected, so that

@@ -336,6 +336,9 @@ test_that("a projection weights the ties by their position", {
   expect_equal(as_matrix(to_mode1(ison_southern_women)),
                as_matrix(igraph::bipartite_projection(
                  as_igraph(ison_southern_women))$proj1))
+  # a layer column does not keep a weighted network from being projected
+  layered <- mutate_ties(bib, layer = "authored")
+  expect_equal(as_matrix(to_mode1(layered)), m1)
   bad <- bib
   bad$ties$position[1] <- 0
   expect_error(to_mode1(bad), "positive")
