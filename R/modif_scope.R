@@ -759,6 +759,12 @@ to_subgraph.matrix <- function(.data, ...){
 #'   for matrix input, and the corresponding weighted network otherwise.
 #'   Memberships are usually obtained from one of the `node_in_*()` functions
 #'   in `{netrics}`.
+#'
+#'   A cognitive social structure (see [is_cognitive()]) holds a report of the
+#'   whole network from each node, so it is first reduced to its locally
+#'   aggregated structure, where a tie exists if both of its ends report it,
+#'   as `to_firsthand()` does and as the `{netrics}` functions that find the
+#'   memberships do.
 #' @param membership A vector of partition memberships.
 #'   For two-mode networks this is a single vector covering the nodes in
 #'   both modes, and not one vector per mode;
@@ -785,7 +791,18 @@ to_blockmodel.default <- function(.data, membership, FUN = mean){
                  "but it is of length {length(membership)}.")
     return(to_blockmodel(to_twomode(.data), membership, FUN))
   }
-  as_input(.data, to_blockmodel, membership, FUN)
+  as_input(.blockmodel_reports(.data), to_blockmodel, membership, FUN)
+}
+
+# A cognitive social structure holds one report of the network for each node,
+# which as a matrix is an array of them, so it is blocked as its locally
+# aggregated structure, as `{netrics}` reads it when finding the memberships.
+.blockmodel_reports <- function(.data){
+  if(!is_cognitive(.data)) return(.data)
+  snet_info("Combining the perceivers' reports of this cognitive",
+            "social structure into its locally aggregated structure,",
+            "where a tie exists if both of its ends report it.")
+  to_firsthand(.data)
 }
 
 #' @export
@@ -832,6 +849,7 @@ to_blockmodel.matrix <- function(.data, membership, FUN = mean){
 
 #' @export
 to_blockmodel.igraph <- function(.data, membership, FUN = mean){
+  .data <- .blockmodel_reports(.data)
   as_igraph(.blockmodel_info(as_tidygraph(to_blockmodel(as_matrix(.data),
                                                         membership, FUN)),
                              .data, membership, FUN))
@@ -839,6 +857,7 @@ to_blockmodel.igraph <- function(.data, membership, FUN = mean){
 
 #' @export
 to_blockmodel.network <- function(.data, membership, FUN = mean){
+  .data <- .blockmodel_reports(.data)
   as_network(.blockmodel_info(as_tidygraph(to_blockmodel(as_matrix(.data),
                                                          membership, FUN)),
                               .data, membership, FUN))
@@ -862,6 +881,7 @@ to_blockmodel.data.frame <- function(.data, membership, FUN = mean){
 
 #' @export
 to_blockmodel.tbl_graph <- function(.data, membership, FUN = mean){
+  .data <- .blockmodel_reports(.data)
   .blockmodel_info(as_tidygraph(to_blockmodel(as_matrix(.data), membership,
                                               FUN)),
                    .data, membership, FUN)

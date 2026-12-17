@@ -7,6 +7,11 @@
   - Fixed dropping the labels and attributes of the nodes
   - Fixed drawing without end on a dense degree sequence, such as `ison_networkers`
 
+## Modifying
+
+- Fixed `to_blockmodel()` failing on a cognitive social structure
+  - Blocks its locally aggregated structure, where `{netrics}` finds memberships
+
 # manynet 2.5.1
 
 ## Package
