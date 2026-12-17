@@ -567,6 +567,36 @@ test_that("generate_degree reads the modes of a stocnet", {
   expect_equal(as.numeric(net_nodes(out)), as.numeric(net_nodes(sw)))
 })
 
+test_that("generate_degree returns a two-mode network undirected", {
+  # regression test: the degrees are drawn as out and in between the modes,
+  # which used to leave the network directed
+  expect_false(is_directed(generate_degree(ison_southern_women)))
+  expect_false(is_directed(generate_degree(c(6, 8))))
+})
+
+test_that("generate_degree keeps the labels and attributes of the nodes", {
+  # regression test: each node keeps its degree, but used to lose its name
+  for (x in list(ison_southern_women, fict_lotr, ison_networkers)) {
+    for (p in c(1, 0.5)) {
+      out <- generate_degree(x, p = p)
+      expect_equal(node_names(out), node_names(x))
+    }
+  }
+  out <- generate_degree(ison_networkers)
+  expect_equal(node_attribute(out, "Discipline"),
+               node_attribute(ison_networkers, "Discipline"))
+})
+
+test_that("generate_degree draws a dense directed network", {
+  # regression test: the heuristic used could retry without end where a
+  # node is tied to nearly every other, as in the EIES networkers
+  out <- generate_degree(ison_networkers)
+  expect_equal(as.numeric(.node_deg(out, direction = "out")),
+               as.numeric(.node_deg(ison_networkers, direction = "out")))
+  expect_equal(as.numeric(.node_deg(out, direction = "in")),
+               as.numeric(.node_deg(ison_networkers, direction = "in")))
+})
+
 test_that("generate_degree keeps repeated ties in a two-mode network", {
   # as where a text uses a term more than once: each tie is one token
   tokens <- igraph::make_bipartite_graph(c(rep(FALSE, 3), rep(TRUE, 4)),

@@ -215,11 +215,14 @@ generate_degree <- function(n, p = 1, directed = FALSE,
       out <- igraph::delete_edges(g, igraph::E(g)) |> 
         igraph::add_edges(c(t(ties)), attr = attrs)
     }
-    return(as_stocnet(out) |> 
+    return(.keep_degree_nodes(as_stocnet(out), .data) |> 
              add_info(name = "Configuration network"))
   }
   method1 <- "configuration"
-  method2 <- "fast.heur.simple"
+  # Edge switching draws a simple network for any degree sequence that allows
+  # one, where the heuristic can retry without end on a dense sequence, such
+  # as that of a node tied to every other.
+  method2 <- "edge.switching.simple"
   # Repeated ties, as where a text uses a term more than once, are drawn
   # with the configuration model, which can repeat them, so that every node
   # keeps its count of ties.
@@ -232,6 +235,9 @@ generate_degree <- function(n, p = 1, directed = FALSE,
     ins <- ifelse(modes,c(degs),rep(0,length(degs)))
     out <- igraph::sample_degseq(outs, ins, 
                                  method = if (repeats) method1 else method2)
+    # the degrees are given as out and in so that ties run between the modes,
+    # but a two-mode network is undirected
+    out <- igraph::as_undirected(out, mode = "each")
     out <- .shuffle_tie_attrs(out, attrs)
     out <- as_tidygraph(out) |> add_node_attribute("type", modes)
   } else {
@@ -243,8 +249,17 @@ generate_degree <- function(n, p = 1, directed = FALSE,
     else out <- igraph::sample_degseq(.node_deg(.data), method = method)
     out <- .shuffle_tie_attrs(out, attrs)
   }
-  as_stocnet(out) |> 
+  .keep_degree_nodes(as_stocnet(out), .data) |> 
     add_info(name = "Configuration network")
+}
+
+# Every node keeps its degree, and so its place in the network, so it keeps its
+# label and attributes too. The ties are drawn anew, so only the nodes are
+# carried over.
+.keep_degree_nodes <- function(out, .data){
+  nodes <- as_stocnet(.data)$nodes
+  if(!is.null(nodes) && nrow(nodes) == nrow(out$nodes)) out$nodes <- nodes
+  out
 }
 
 #' @rdname make_random

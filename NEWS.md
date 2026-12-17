@@ -1,3 +1,12 @@
+# manynet 2.5.2
+
+## Making
+
+- Improved `generate_degree()` for two-mode networks and dense networks
+  - Fixed returning a two-mode network as directed
+  - Fixed dropping the labels and attributes of the nodes
+  - Fixed drawing without end on a dense degree sequence, such as `ison_networkers`
+
 # manynet 2.5.1
 
 ## Package
